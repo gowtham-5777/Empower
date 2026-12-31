@@ -1,0 +1,323 @@
+.dev-admin {
+  margin-top: 18px;
+  border-top: 1px solid #ddd;
+  padding: 14px 0;
+  color: #475569;
+  font-size: 13px;
+  width: 100%;
+}
+.toasts {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  max-width: min(360px, 90vw);
+  pointer-events: none;
+  z-index: 9999;
+}
+.toasts > div {
+  background: #17223d;
+  color: white;
+  padding: 14px 20px;
+  margin-top: 8px;
+  box-shadow: 0 10px 30px #11182728;
+  border-radius: 12px;
+  border-left: 5px solid #34d399;
+}
+.toasts .failure {
+  border-color: #fb7185;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog.sheet[open] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  width: min(94vw, 36rem);
+  max-height: min(90vh, 90dvh);
+  background: white;
+  box-shadow: 0 22px 80px #02061745;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  color: #17223d;
+  overflow-wrap: anywhere;
+}
+dialog.sheet::backdrop {
+  background: #02061799;
+  backdrop-filter: blur(5px);
+}
+.sheet > header {
+  padding: 16px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.sheet > header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 730;
+}
+.sheet > header button {
+  padding: 7px;
+  background: #f1f5f9;
+  color: #334155;
+  border-radius: 50%;
+}
+.sheet-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheet-body > form {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sheet-body > form > button {
+  width: 100%;
+  margin: 0;
+}
+.sheet-body textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+}
+body :is(button, a, input, textarea, select, summary):focus-visible {
+  outline: 3px solid #818cf8;
+  outline-offset: 2px;
+}
+dialog.sheet.popover {
+  margin: 0;
+  left: auto;
+  bottom: auto;
+  width: min(400px, 95vw);
+  max-height: 75dvh;
+}
+.popover::backdrop {
+  background: #0f172a14 !important;
+  backdrop-filter: none !important;
+}
+.alerts i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.alerts small {
+  color: #52617a;
+}
+.mobile-menu {
+  display: none;
+}
+.signout,
+.top-actions .switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 30px;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 10px 14px;
+}
+.signout:hover {
+  background: #fff1f2;
+  color: #be123c;
+}
+.workspace .side-link {
+  justify-content: flex-start;
+  gap: 12px;
+  background: transparent;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: 12px;
+}
+.workspace .side-link.active {
+  box-shadow: inset 4px 0 #a5b4fc;
+  background: #ffffff21;
+}
+.worker .side-link.active {
+  box-shadow: inset 4px 0 #34d399;
+}
+.employer .side-link.active {
+  box-shadow: inset 4px 0 #fbbf24;
+}
+.workspace .sidebar,
+.drawer-content {
+  gap: 28px;
+}
+.workspace .sidebar-foot {
+  padding: 14px;
+  background: #ffffff10;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  color: #e2e8f0;
+}
+.sidebar-foot span {
+  min-width: 0;
+}
+.workspace .card,
+.ops article,
+.filters,
+.op-filters {
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  box-shadow: 0 5px 22px #17255408;
+  background: white;
+  padding: clamp(16px, 2vw, 26px);
+}
+.workspace article.card:hover {
+  border-color: #c7d2fe;
+  box-shadow: 0 8px 24px #1725540f;
+}
+.workspace select {
+  cursor: pointer;
+  border-radius: 10px;
+}
+.empty {
+  padding: 30px;
+  border: 1px dashed #cbd5e1;
+  text-align: center;
+  color: #475569;
+}
+.skeleton {
+  height: 120px;
+  border-radius: 16px;
+  background: linear-gradient(100deg, #e2e8f0, #f8fafc, #e2e8f0);
+  background-size: 200%;
+  animation: load 1.6s infinite;
+}
+@keyframes load {
+  to {
+    background-position: 200%;
+  }
+}
+.ops pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f1f5f9;
+  border-radius: 12px;
+  padding: 16px;
+}
+.ops .hint {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #52617a;
+  text-transform: none;
+}
+.ops .verification {
+  border-spacing: 0 14px;
+  border-collapse: separate;
+}
+.verification td {
+  background: #f8fafc;
+  border-block: 1px solid #e2e8f0;
+}
+.ops .op-grid a p {
+  font-weight: 400;
+  text-transform: none;
+  color: #dbeafe;
+}
+.ops .op-grid a:hover {
+  background: #3730a3;
+}
+@media (max-width: 760px) {
+  .workspace .workspace-grid > .sidebar {
+    display: none;
+  }
+  .workspace .mobile-menu {
+    display: block;
+  }
+  .workspace .top-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .top-actions .switcher,
+  .signout {
+    font-size: 12px;
+    padding: 8px;
+  }
+  dialog.sheet.drawer {
+    margin: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    width: min(310px, 95vw);
+    border-radius: 0;
+    background: var(--sidebar);
+    color: white;
+  }
+  .drawer-content,
+  .drawer-content nav {
+    display: grid;
+    gap: 12px;
+  }
+  dialog.sheet.popover {
+    inset: 0 0 auto !important;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 0 0 16px 16px;
+  }
+  .ops table.verification,
+  .verification :is(tbody, tr, td) {
+    display: block;
+    min-width: 0;
+  }
+  .verification thead {
+    display: none;
+  }
+  .verification tr {
+    margin-bottom: 16px;
+  }
+}
+
+.sheet > header .mark-all {
+  border-radius: 12px;
+  font-size: 12px;
+  color: #4338ca;
+  margin-left: auto;
+}
+.sheet.popover > header {
+  padding: 14px;
+  gap: 6px;
+}
+.popover > header h2 {
+  font-size: 16px;
+}
+.sheet.drawer header button {
+  background: #fff;
+}
+.workspace .sheet-body :is(input, select, textarea) {
+  max-width: 100%;
+}
+.ops table button {
+  font-size: 14px;
+}
+.ops .badge {
+  font-size: 13px;
+}
+.ops article {
+  min-width: 0;
+}
+.ops .op-city {
+  grid-template-columns: 90px minmax(0, 1fr) 34px;
+}
+.ops progress {
+  min-width: 0;
+}
+
+.toasts[popover] {
+  inset: auto 20px 20px auto;
+  margin: 0;
+  background: transparent;
+  overflow: visible;
+  border: none;
+  padding: 0;
+}

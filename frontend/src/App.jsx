@@ -1,0 +1,92 @@
+import Public from "./pages/Public";
+import AdminLayout from "./layouts/AdminLayout";
+import Engagements from "./pages/Engagements";
+import Messages from "./pages/Messages";
+import "./work.css";
+import Dashboard from "./pages/worker/Dashboard";
+import Jobs from "./pages/worker/Jobs";
+import Applications from "./pages/worker/Applications";
+import EmployerJobs from "./pages/employer/Jobs";
+import JobForm from "./pages/employer/JobForm";
+import Applicants from "./pages/employer/Applicants";
+import "./market.css";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AuthProvider, Protected } from "./context/AuthContext";
+import WorkerLayout from "./layouts/WorkerLayout";
+import EmployerLayout from "./layouts/EmployerLayout";
+import AuthPage from "./pages/auth/AuthPage";
+import Onboarding from "./pages/onboarding/Onboarding";
+function RoutedApp() {
+  const location = useLocation();
+  return (
+    <Routes>
+      <Route path="/" element={<Public home />} />
+      <Route path="/jobs" element={<Public key="browse" />} />
+      <Route
+        path="/admin/*"
+        element={
+          <Protected>
+            <AdminLayout />
+          </Protected>
+        }
+      />
+      <Route path="/login" element={<AuthPage key={location.pathname} />} />
+      <Route
+        path="/register"
+        element={<AuthPage register key={location.pathname} />}
+      />
+      <Route
+        path="/onboarding/:mode"
+        element={
+          <Protected>
+            <Onboarding key={location.pathname} />
+          </Protected>
+        }
+      />
+      <Route
+        path="/worker"
+        element={
+          <Protected>
+            <WorkerLayout />
+          </Protected>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="jobs" element={<Jobs />} />
+        <Route path="engagements" element={<Engagements role="worker" />} />
+        <Route path="messages" element={<Messages role="worker" />} />
+        <Route path="applications" element={<Applications />} />
+      </Route>
+      <Route
+        path="/employer"
+        element={
+          <Protected>
+            <EmployerLayout />
+          </Protected>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route
+          path="dashboard"
+          element={<EmployerJobs key="dashboard" dashboard />}
+        />
+        <Route path="jobs" element={<EmployerJobs key="jobs" />} />
+        <Route path="engagements" element={<Engagements role="employer" />} />
+        <Route path="messages" element={<Messages role="employer" />} />
+        <Route path="jobs/new" element={<JobForm />} />
+        <Route path="jobs/:id/edit" element={<JobForm />} />
+        <Route path="jobs/:id/applicants" element={<Applicants />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <RoutedApp />
+    </AuthProvider>
+  );
+}

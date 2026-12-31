@@ -1,0 +1,124 @@
+from enum import StrEnum
+
+
+class VerificationStatus(StrEnum):
+    UNVERIFIED = "UNVERIFIED"
+    PENDING = "PENDING"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class EmployerType(StrEnum):
+    INDIVIDUAL = "INDIVIDUAL"
+    ORGANIZATION = "ORGANIZATION"
+
+
+class Workspace(StrEnum):
+    WORKER = "WORKER"
+    EMPLOYER = "EMPLOYER"
+
+
+class DocType(StrEnum):
+    DRIVING_LICENSE = "DRIVING_LICENSE"
+    PAN = "PAN"
+    VOTER_ID = "VOTER_ID"
+    STUDENT_ID = "STUDENT_ID"
+    TRADE_CERT = "TRADE_CERT"
+    GSTIN = "GSTIN"
+    SHOP_EST_LICENSE = "SHOP_EST_LICENSE"
+
+
+class DocumentStatus(StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class WageUnit(StrEnum):
+    HOURLY = "HOURLY"
+    DAILY = "DAILY"
+    WEEKLY = "WEEKLY"
+    MONTHLY = "MONTHLY"
+    FIXED = "FIXED"
+
+
+class Availability(StrEnum):
+    AVAILABLE = "AVAILABLE"
+    BUSY = "BUSY"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
+class EmploymentType(StrEnum):
+    DAILY_WAGE = "DAILY_WAGE"
+    PART_TIME = "PART_TIME"
+    TEMPORARY = "TEMPORARY"
+    SEASONAL = "SEASONAL"
+    CONTRACTUAL = "CONTRACTUAL"
+    TASK_BASED = "TASK_BASED"
+    FULL_TIME = "FULL_TIME"
+
+
+class JobStatus(StrEnum):
+    DRAFT = "DRAFT"
+    OPEN = "OPEN"
+    FILLED = "FILLED"
+    CLOSED = "CLOSED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+
+
+class ApplicationStatus(StrEnum):
+    APPLIED = "APPLIED"
+    SHORTLISTED = "SHORTLISTED"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class EngagementStatus(StrEnum):
+    PENDING_SIGNATURE = "PENDING_SIGNATURE"
+    ACTIVE = "ACTIVE"
+    COMPLETION_REQUESTED = "COMPLETION_REQUESTED"
+    COMPLETED = "COMPLETED"
+    DISPUTED = "DISPUTED"
+    CANCELLED = "CANCELLED"
+
+
+class EscrowMode(StrEnum):
+    SANDBOX_RAZORPAY = "SANDBOX_RAZORPAY"
+    SANDBOX_SIMULATED = "SANDBOX_SIMULATED"
+
+
+class EscrowStatus(StrEnum):
+    INITIATED = "INITIATED"
+    FUNDS_HELD = "FUNDS_HELD"
+    WORK_STARTED = "WORK_STARTED"
+    COMPLETION_REQUESTED = "COMPLETION_REQUESTED"
+    RELEASED = "RELEASED"
+    PARTIALLY_SETTLED = "PARTIALLY_SETTLED"
+    DISPUTED = "DISPUTED"
+    REFUNDED = "REFUNDED"
+
+
+class EntryType(StrEnum):
+    DEBIT = "DEBIT"
+    CREDIT = "CREDIT"
+
+
+class AccountBucket(StrEnum):
+    EMPLOYER_SANDBOX = "EMPLOYER_SANDBOX"
+    ESCROW_HOLD = "ESCROW_HOLD"
+    PLATFORM_FEE = "PLATFORM_FEE"
+    WORKER_PAYOUT = "WORKER_PAYOUT"
+
+
+class DisputeStatus(StrEnum):
+    OPEN = "OPEN"
+    UNDER_REVIEW = "UNDER_REVIEW"
+    RESOLVED = "RESOLVED"
+
+
+class ResolutionType(StrEnum):
+    RELEASE_WORKER = "RELEASE_WORKER"
+    PARTIAL_SPLIT = "PARTIAL_SPLIT"
+    REFUND_EMPLOYER = "REFUND_EMPLOYER"

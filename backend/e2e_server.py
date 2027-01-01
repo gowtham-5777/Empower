@@ -31,7 +31,7 @@ def serve(root):
 
     command.upgrade(Config("alembic.ini"), "head")
     with SessionLocal() as session:
-        seed(session, demo=True)
+        seed(session, demo=True, execution=True, showcase=True)
     try:
         uvicorn.run("app.main:app", host="127.0.0.1", port=8175, log_level="warning")
     finally:

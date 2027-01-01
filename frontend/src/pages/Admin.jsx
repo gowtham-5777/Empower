@@ -1,7 +1,12 @@
 import { Analysis } from "./Verification";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { readAdmin, decide } from "../services/adminService";
 import { api, errorMessage } from "../services/api";
 import { Modal, Results, Pagination } from "../components/common/UI";
@@ -601,6 +606,8 @@ export default function Console({ section }) {
   });
   const list = useQuery({
     queryKey: ["admin", kind, filters, page],
+    placeholderData: (data, previous) =>
+      previous?.queryKey[1] === kind ? keepPreviousData(data) : undefined,
     queryFn: () => readAdmin(kind, { ...filters, page }),
     enabled: kind !== "dashboard",
   });
@@ -693,21 +700,28 @@ export default function Console({ section }) {
           </>
         )}
       </div>
-      <p role="status">{notice}</p>
-      <Results query={list}>
-        {list.data &&
-          (kind === "disputes" ? (
-            <Court rows={list.data.items} ask={ask} />
-          ) : (
-            <Directory
-              currentEmail={client.getQueryData(["me"])?.email}
-              rows={list.data.items}
-              kind={kind}
-              ask={ask}
-            />
-          ))}
-      </Results>
-      {list.data && <Pagination {...list.data} change={go} />}
+      <p role="status">
+        {list.isPlaceholderData ? "Updating results..." : notice}
+      </p>
+      <div
+        inert={list.isPlaceholderData ? "" : undefined}
+        aria-hidden={list.isPlaceholderData || undefined}
+      >
+        <Results query={list}>
+          {list.data &&
+            (kind === "disputes" ? (
+              <Court rows={list.data.items} ask={ask} />
+            ) : (
+              <Directory
+                currentEmail={client.getQueryData(["me"])?.email}
+                rows={list.data.items}
+                kind={kind}
+                ask={ask}
+              />
+            ))}
+        </Results>
+        {list.data && <Pagination {...list.data} change={go} />}
+      </div>
       {dialog && (
         <Modal
           title={dialog.title}

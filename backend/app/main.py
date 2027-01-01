@@ -24,6 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
@@ -33,6 +34,7 @@ from slowapi.errors import RateLimitExceeded
 settings = get_settings()
 app = FastAPI(title="EMPOWER", version="0.1.0")
 app.state.limiter = limiter
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(
     CORSMiddleware,
@@ -46,13 +48,20 @@ app.add_middleware(
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     if request.url.path.startswith("/api/auth/"):
-        return JSONResponse({"detail": [{"msg": e["msg"]} for e in exc.errors()]}, status_code=422)
+        return JSONResponse(
+            {"detail": [{"msg": e["msg"]} for e in exc.errors()]}, status_code=422
+        )
     return await request_validation_exception_handler(request, exc)
 
 
 @app.middleware("http")
 async def cookie_csrf_guard(request: Request, call_next):
-    if request.url.path != "/api/internal/lifecycle-sweeps" and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+    if request.url.path != "/api/internal/lifecycle-sweeps" and request.method in {
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+    }:
         origin = request.headers.get("origin")
         if not origin:
             referer = urlsplit(request.headers.get("referer", ""))
@@ -65,10 +74,17 @@ async def cookie_csrf_guard(request: Request, call_next):
             return JSONResponse({"detail": "Untrusted request origin"}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
+    if (
+        request.url.path.startswith("/api/reference/")
+        and response.status_code == 200
+        and request.method == "GET"
+    ):
+        response.headers["Cache-Control"] = "public, max-age=300"
     if request.url.path.startswith(
         (
             "/api/auth",
             "/api/admin",
+            "/api/internal",
             "/api/disputes",
             "/api/profiles",
             "/api/jobs",
@@ -124,7 +140,9 @@ def overview(response: Response, db: Session = Depends(get_db)):
     samples_by_city = {}
     count = func.count(Job.id)
     groups = (
-        select(Job.city_id, JobCategory.name, count, count.filter(Job.is_sample_listing))
+        select(
+            Job.city_id, JobCategory.name, count, count.filter(Job.is_sample_listing)
+        )
         .join(JobCategory, JobCategory.id == Job.category_id)
         .where(Job.status == "OPEN", Job.city_id.in_(cities))
         .group_by(Job.city_id, JobCategory.name)
@@ -142,8 +160,10 @@ def overview(response: Response, db: Session = Depends(get_db)):
         "listing_groups": [
             dict(city_id=key, is_sample_listing=sample, open_jobs=amount)
             for key, city in cities.items()
-            for sample, amount in ((True, samples_by_city.get(key, 0)),
-                                   (False, city["open_jobs"] - samples_by_city.get(key, 0)))
+            for sample, amount in (
+                (True, samples_by_city.get(key, 0)),
+                (False, city["open_jobs"] - samples_by_city.get(key, 0)),
+            )
             if amount
         ],
         "open_jobs": db.scalar(select(count).where(Job.status == "OPEN")),

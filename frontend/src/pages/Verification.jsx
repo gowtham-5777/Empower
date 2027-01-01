@@ -1,3 +1,4 @@
+import { ProofError } from "../services/prepareProof";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -471,13 +472,20 @@ export default function Verification({ role }) {
         </div>
         <small>
           JPEG, PNG or WebP · minimum 320 × 200 · PDF accepted for manual review
-          · 5 MB per file
+          · 3.5 MB total including selfie. Images over 1 MB are compressed
+          automatically. PDFs are uploaded unchanged.
         </small>
         <div className="proof-grid" key={type}>
           <Upload />
           <Upload selfie />
         </div>
-        {save.error && <p role="alert">{errorMessage(save.error)}</p>}
+        {save.error && (
+          <p role="alert">
+            {save.error instanceof ProofError
+              ? save.error.message
+              : errorMessage(save.error)}
+          </p>
+        )}
         <button className="primary-button" disabled={save.isPending}>
           {save.isPending ? "Checking…" : "Submit for verification"}
         </button>

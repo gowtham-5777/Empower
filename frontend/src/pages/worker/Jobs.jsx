@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { pluralize, formatDate } from "../../utils/format";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { MapPin, CalendarDays } from "lucide-react";
 import { jobs } from "../../services/jobService";
 import { apply } from "../../services/applicationService";
@@ -79,6 +79,7 @@ export default function Jobs({ top = false }) {
     [detail, open] = useState();
   const query = useQuery({
     queryKey: ["market", "jobs", top, params],
+    placeholderData: keepPreviousData,
     queryFn: () => jobs(top ? "/recommended" : "", params),
   });
   const update = (patch) => set({ ...form, ...patch });

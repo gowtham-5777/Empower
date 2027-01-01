@@ -140,10 +140,36 @@ def page(db, stmt, paging, serialize):
 
 def overview(db):
     def count(model, **filters):
-        return db.scalar(select(func.count()).select_from(model).filter_by(**filters))
+        return (
+            select(func.count())
+            .select_from(model)
+            .filter_by(**filters)
+            .scalar_subquery()
+        )
 
-    total = count(User)
-    active = count(User, is_active=True)
+    # Fetch all dashboard totals in one round trip without multiplying joined rows.
+    totals = db.execute(
+        select(
+            count(User).label("total"),
+            count(User, is_active=True).label("active"),
+            count(WorkerProfile, onboarding_completed=True).label("workers"),
+            count(EmployerProfile, employer_type=EmployerType.INDIVIDUAL).label(
+                "individual"
+            ),
+            count(EmployerProfile, employer_type=EmployerType.ORGANIZATION).label(
+                "organization"
+            ),
+            count(Job, status=JobStatus.OPEN).label("open_jobs"),
+            count(Job, status=JobStatus.FILLED).label("filled_jobs"),
+            count(Application).label("applications"),
+            count(Engagement, status=E.ACTIVE).label("active_engagements"),
+            count(Engagement, status=E.COMPLETED).label("completed_engagements"),
+            count(VerificationDocument, status=DocumentStatus.PENDING).label("pending"),
+            (
+                count(Dispute, status=D.OPEN) + count(Dispute, status=D.UNDER_REVIEW)
+            ).label("disputes"),
+        )
+    ).one()
     cities = (
         db.execute(
             select(City.id, City.name, func.count(Job.id).label("jobs"))
@@ -170,31 +196,24 @@ def overview(db):
 
     return dict(
         users=dict(
-            total=total,
-            active=active,
-            suspended=total - active,
-            workers_onboarded=count(WorkerProfile, onboarding_completed=True),
-            individual_employers=count(
-                EmployerProfile, employer_type=EmployerType.INDIVIDUAL
-            ),
-            organization_employers=count(
-                EmployerProfile, employer_type=EmployerType.ORGANIZATION
-            ),
+            total=totals.total,
+            active=totals.active,
+            suspended=totals.total - totals.active,
+            workers_onboarded=totals.workers,
+            individual_employers=totals.individual,
+            organization_employers=totals.organization,
         ),
         marketplace=dict(
-            open_jobs=count(Job, status=JobStatus.OPEN),
-            filled_jobs=count(Job, status=JobStatus.FILLED),
-            total_applications=count(Application),
-            active_engagements=count(Engagement, status=E.ACTIVE),
-            completed_engagements=count(Engagement, status=E.COMPLETED),
+            open_jobs=totals.open_jobs,
+            filled_jobs=totals.filled_jobs,
+            total_applications=totals.applications,
+            active_engagements=totals.active_engagements,
+            completed_engagements=totals.completed_engagements,
         ),
         cities=cities,
         trust=dict(
-            pending_verifications=count(
-                VerificationDocument, status=DocumentStatus.PENDING
-            ),
-            open_disputes=count(Dispute, status=D.OPEN)
-            + count(Dispute, status=D.UNDER_REVIEW),
+            pending_verifications=totals.pending,
+            open_disputes=totals.disputes,
         ),
         escrow=dict(
             held=credit(B.ESCROW_HOLD)

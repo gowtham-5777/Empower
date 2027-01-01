@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = "sqlite:///./empower.db"
     direct_database_url: str | None = None
-    cron_secret_key: str | None = None
+    cron_secret: str | None = None
+    cron_secret_key: str | None = None  # Legacy scheduler configuration
     jwt_secret_key: SecretStr
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=120, ge=1, le=1440)

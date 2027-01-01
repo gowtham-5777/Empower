@@ -3,7 +3,7 @@ import BrandLogo from "../components/common/BrandLogo";
 import { pluralize } from "../utils/format";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   ArrowRight,
@@ -58,6 +58,7 @@ function Explorer({ home, cities, categories, city, choose }) {
   };
   const query = useQuery({
     queryKey: ["publicJobs", filters],
+    placeholderData: keepPreviousData,
     queryFn: () => jobs("", filters),
   });
   return (

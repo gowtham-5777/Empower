@@ -17,6 +17,8 @@ function Thread({ thread }) {
   const q = useQuery({
     queryKey: ["market", "messages", id, offset],
     queryFn: () => messages(id, offset),
+    staleTime: 0,
+    refetchOnMount: "always",
     refetchInterval: 5000,
   });
   const action = useAction(() => {
@@ -89,6 +91,7 @@ export default function Messages({ role }) {
   const q = useQuery({
     queryKey: ["market", "threads", role],
     queryFn: () => threads(role),
+    staleTime: 0,
     refetchInterval: 5000,
     refetchOnMount: "always",
   });

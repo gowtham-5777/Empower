@@ -182,6 +182,7 @@ def test_inspect(client, db):
 
 def test_internal(client, db, monkeypatch):
     path = "/api/internal/lifecycle-sweeps"
+    monkeypatch.setattr(get_settings(), "cron_secret", None)
     monkeypatch.setattr(get_settings(), "cron_secret_key", None)
     assert client.post(path).status_code == 503
     monkeypatch.setattr(get_settings(), "cron_secret_key", "test-key")
@@ -199,6 +200,12 @@ def test_internal(client, db, monkeypatch):
         == response.json()
         == dict(expired_jobs=0, timed_out_offers=0, auto_released_engagements=0)
     )
+
+    monkeypatch.setattr(get_settings(), "cron_secret", "native")
+    assert client.get(path, headers={"Authorization": "Bearer bad"}).status_code == 401
+    result = client.get(path, headers={"Authorization": "Bearer native"})
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "no-store"
 
 
 def test_activity_rolls_back(db):

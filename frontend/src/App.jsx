@@ -3,7 +3,7 @@ import { Recovery } from "./pages/Recovery";
 import Security from "./pages/Security";
 import Public from "./pages/Public";
 import Verification from "./pages/Verification";
-import AdminLayout from "./layouts/AdminLayout";
+import { lazy, Suspense } from "react";
 import Engagements from "./pages/Engagements";
 import Messages from "./pages/Messages";
 import "./work.css";
@@ -20,6 +20,8 @@ import WorkerLayout from "./layouts/WorkerLayout";
 import EmployerLayout from "./layouts/EmployerLayout";
 import AuthPage from "./pages/auth/AuthPage";
 import Onboarding from "./pages/onboarding/Onboarding";
+const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
+
 function RoutedApp() {
   const location = useLocation();
   return (
@@ -45,7 +47,17 @@ function RoutedApp() {
         path="/admin/*"
         element={
           <Protected>
-            <AdminLayout />
+            <Suspense
+              fallback={
+                <div
+                  className="skeleton"
+                  role="status"
+                  aria-label="Loading admin console"
+                />
+              }
+            >
+              <AdminLayout />
+            </Suspense>
           </Protected>
         }
       />

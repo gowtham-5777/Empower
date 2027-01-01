@@ -1,3 +1,4 @@
+import { prepareProof } from "./prepareProof";
 import { api } from "./api";
 import { useQuery } from "@tanstack/react-query";
 
@@ -10,7 +11,8 @@ export const useReadiness = (enabled = true) =>
 export const history = async () => (await api.get("/verifications/my")).data;
 export async function submit(data) {
   try {
-    return (await api.post("/verifications/submit", data)).data;
+    return (await api.post("/verifications/submit", await prepareProof(data)))
+      .data;
   } finally {
     data.delete("document_number");
     data.delete("document_file");

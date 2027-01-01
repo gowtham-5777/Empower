@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   decide,
   getPlatformActivity,
@@ -90,6 +95,7 @@ function Stream({ userId }) {
   const [params, set] = useState({ user_id: userId, page: 1 });
   const query = useQuery({
     queryKey: ["admin", "activity", params],
+    placeholderData: keepPreviousData,
     queryFn: () => getPlatformActivity(params),
   });
   const download = useMutation({ mutationFn: exportActivityCsv });

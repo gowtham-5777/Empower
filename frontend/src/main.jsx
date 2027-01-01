@@ -9,7 +9,14 @@ import App from "./App";
 import "./index.css";
 import "./polish.css";
 const client = new QueryClient({
-  defaultOptions: { queries: { retry: false } },
+  defaultOptions: {
+    queries: {
+      retry: false,
+      staleTime: 30_000,
+      gcTime: 300_000,
+      refetchOnWindowFocus: false,
+    },
+  },
 });
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

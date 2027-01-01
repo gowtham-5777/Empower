@@ -1,3 +1,4 @@
+from typing import Annotated
 from datetime import datetime
 from decimal import Decimal
 
@@ -8,6 +9,9 @@ class Feedback(BaseModel):
     model_config = ConfigDict(
         str_strip_whitespace=True, extra="forbid", from_attributes=True
     )
+    behavioral_ratings: (
+        dict[str, Annotated[int, Field(strict=True, ge=1, le=5)]] | None
+    ) = None
     rating: int = Field(strict=True, ge=1, le=5)
     comment: str = Field(min_length=1, max_length=2000)
 

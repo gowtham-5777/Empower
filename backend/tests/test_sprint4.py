@@ -41,7 +41,7 @@ def test_all_routes(client):
         if path.startswith(A)
         for method in methods
     ]
-    assert len(routes) == 11
+    assert len(routes) == 15
     for code in [401, 403]:
         if code == 403:
             login(client, "worker")

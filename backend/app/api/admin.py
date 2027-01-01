@@ -1,3 +1,5 @@
+from datetime import date
+from fastapi.responses import StreamingResponse
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -51,7 +53,9 @@ def review(doc_id: int, data: Review, db: DB, user: Admin):
 
 @router.get("/disputes")
 def disputes(db: DB, p: Page, status: DisputeStatus | None = None):
-    stmt = select(Dispute).order_by(Dispute.id.desc())
+    stmt = select(Dispute).order_by(
+        (Dispute.priority == "URGENT_SAFETY").desc(), Dispute.id.desc()
+    )
     if status:
         stmt = stmt.filter_by(status=status)
     return service.page(db, stmt, p, lambda d: service.dossier(db, d))
@@ -104,3 +108,54 @@ def logs(
     limit: int = Query(25, ge=1, le=100),
 ):
     return service.logs(db, (page, limit), action, target_type)
+
+
+@router.post("/lifecycle-sweeps")
+def sweep(db: DB, user: Admin):
+    from app.services.lifecycle_service import run_lifecycle_sweeps
+
+    counts = run_lifecycle_sweeps(db)
+    service.record(db, user, "LIFECYCLE_SWEEPS", "marketplace", 0, counts)
+    return counts
+
+
+def filters(
+    q: str = "",
+    user_id: int | None = None,
+    email: str = "",
+    category: str = "",
+    event_type: str = "",
+    entity_type: str = "",
+    date_from: date | None = None,
+    date_to: date | None = None,
+):
+    return service.activity_query(
+        q, user_id, email, category, event_type, entity_type, date_from, date_to
+    )
+
+
+Activity = Annotated[object, Depends(filters)]
+
+
+@router.get("/activity")
+def activity(
+    db: DB,
+    stmt: Activity,
+    page: int = Query(1, ge=1),
+    limit: int = Query(25, ge=1, le=100),
+):
+    return service.page(db, stmt, (page, limit), service.event_data)
+
+
+@router.get("/activity/export.csv")
+def export(db: DB, stmt: Activity):
+    return StreamingResponse(
+        service.activity_csv(db, stmt),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="activity.csv"'},
+    )
+
+
+@router.get("/users/{user_id}/inspector")
+def inspector(user_id: int, db: DB):
+    return service.inspector(db, user_id)

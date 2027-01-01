@@ -1,8 +1,14 @@
-from datetime import UTC, datetime
+import csv
+from io import StringIO
+from datetime import UTC, datetime, time
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import HTTPException
 from sqlalchemy import select, func, or_
+from app.services.activity_service import track
 from app.models import (
+    PlatformEvent,
+    Locality,
+    JobCategory,
     AdminAuditLog,
     Application,
     City,
@@ -35,6 +41,7 @@ from app.models.enums import (
 from app.services.engagement_service import participant, notify, require
 from app.services.escrow_service import post_entries, audit
 from app.schemas.engagement import NOTICE
+from app.services.kyc_service import serialize
 
 
 def locked(db, model, key):
@@ -60,6 +67,16 @@ def respond(db, user, key, data):
         d, links, [*getattr(d, links), *data.model_dump(mode="json")["evidence_urls"]]
     )
     notify(db, e, user.id, "New dispute response")
+    track(
+        db,
+        user.id,
+        "WORKER" if user.id == e.worker_id else "EMPLOYER",
+        "DISPUTE",
+        "DISPUTE_RESPONSE",
+        "dispute",
+        key,
+        "Added a dispute response.",
+    )
     db.commit()
     return {"id": key, "status": d.status}
 
@@ -74,6 +91,40 @@ def record(db, admin, action, target, key, details):
             metadata_json=details,
         )
     )
+    if action == "LIFECYCLE_SWEEPS":
+        track(
+            db,
+            admin.id,
+            "ADMIN",
+            "ADMIN",
+            "LIFECYCLE_SWEEP_RUN",
+            None,
+            None,
+            "Ran lifecycle sweeps.",
+            **details,
+        )
+    else:
+        safe = {
+            k: v
+            for k, v in details.items()
+            if k in ("status", "resolution", "is_active", "action", "decision")
+        }
+        track(
+            db,
+            admin.id,
+            "ADMIN",
+            "ADMIN",
+            action,
+            "verification_document" if target == "verification" else target,
+            key,
+            {
+                "VERIFICATION_REVIEW": "Reviewed verification proof.",
+                "USER_STATUS": "Changed account status.",
+                "DISPUTE_RESOLVED": "Resolved a dispute.",
+                "JOB_MODERATED": "Moderated a job.",
+            }[action],
+            **safe,
+        )
     db.commit()
     return dict(id=key, **details)
 
@@ -169,7 +220,10 @@ def verifications(db, paging, status, profile_type):
         worker = doc.target_workspace == Workspace.WORKER
         p = u.worker_profile if worker else u.employer_profile
         return dict(
-            vars(doc),
+            serialize(doc),
+            user_id=doc.user_id,
+            holder_name_submitted=doc.holder_name_submitted,
+            holder_dob=doc.holder_dob,
             profile_type=doc.target_workspace,
             applicant_role="WORKER" if worker else p.employer_type,
             email=u.email,
@@ -189,12 +243,23 @@ def review(db, admin, key, data):
     p = db.scalar(select(model).filter_by(user_id=doc.user_id).with_for_update())
     require(p)
     approve = data.decision == "APPROVE"
+    if approve:
+        if doc.expiry_date and doc.expiry_date <= datetime.now(UTC).date():
+            raise HTTPException(409, "This document has expired.")
+        if model == EmployerProfile and (p.employer_type == "ORGANIZATION") != (
+            doc.doc_type in ("GSTIN", "TRADE_LICENSE", "SHOP_EST_LICENSE", "TRADE_CERT")
+        ):
+            raise HTTPException(409, "Proof does not match current employer type.")
+        doc.verified_at = datetime.now(UTC)
     doc.status = DocumentStatus.APPROVED if approve else DocumentStatus.REJECTED
     doc.reviewed_by = admin.id
     doc.reviewer_notes = data.reviewer_notes
     p.verification_status = (
         VerificationStatus.VERIFIED if approve else VerificationStatus.REJECTED
     )
+    from app.services.trust_service import recalculate_trust
+
+    recalculate_trust(db, doc.user_id, doc.target_workspace.lower())
     db.add(
         Notification(
             user_id=doc.user_id,
@@ -253,8 +318,12 @@ def dossier(db, d):
         "resolution_type": next(
             (k for k, v in MODES.items() if v == d.resolution_type), None
         ),
-        "engagement": e,
-        "escrow": dict(audit(db, e), legal_notice=NOTICE),
+        "engagement": {k: v for k, v in vars(e).items() if k != "start_otp_code"},
+        "escrow": (
+            dict(audit(db, e), legal_notice=NOTICE)
+            if db.scalar(select(EscrowRecord.id).filter_by(engagement_id=e.id))
+            else None
+        ),
         "worker": party(w, w.full_name),
         "employer": party(org, org.business_name or org.display_name),
         "messages": messages[::-1],
@@ -266,6 +335,32 @@ def resolve(db, admin, key, data):
     require(d.status in (D.OPEN, D.UNDER_REVIEW))
     e = locked(db, Engagement, d.engagement_id)
     s = db.scalar(select(EscrowRecord).filter_by(engagement_id=e.id).with_for_update())
+    if d.is_safety_incident and (not s or s.status == S.INITIATED):
+        require(e.status == E.DISPUTED and data.resolution_type == "FULL_REFUND")
+        from app.services.application_service import release_engagement_seat
+
+        e.status = "CANCELLED"
+        release_engagement_seat(db, e.job_id)
+        d.status, d.resolution_type, d.worker_payout_pct = (
+            D.RESOLVED,
+            MODES[data.resolution_type],
+            0,
+        )
+        d.admin_notes, d.resolved_by, d.resolved_at = (
+            data.admin_notes,
+            admin.id,
+            datetime.now(UTC),
+        )
+        for uid in (e.worker_id, e.employer_id):
+            notify(db, e, uid, "Unfunded agreement closed for safety")
+        return record(
+            db,
+            admin,
+            "DISPUTE_RESOLVED",
+            "dispute",
+            key,
+            dict(status=d.status, **data.model_dump()),
+        )
     require(e.status == E.DISPUTED and s and s.status == S.DISPUTED)
     pct = data.worker_payout_pct
 
@@ -288,6 +383,9 @@ def resolve(db, admin, key, data):
     )
     s.status = S.RELEASED if pct else S.REFUNDED
     e.status = E.COMPLETED if pct else E.CANCELLED
+    from app.services.trust_service import recalculate_trust
+
+    recalculate_trust(db, e.worker_id)
     d.status = D.RESOLVED
     d.resolution_type = MODES[data.resolution_type]
     d.worker_payout_pct = pct
@@ -363,6 +461,8 @@ def change_status(db, admin, key, data):
     if not data.is_active and key == admin.id:
         raise HTTPException(400, "Cannot suspend yourself")
     u = locked(db, User, key)
+    if u.email == "pilot-showcase@empower.internal":
+        raise HTTPException(400, "The pilot publisher is locked")
     u.is_active = data.is_active
     if not u.is_active:
         u.token_version += 1
@@ -438,4 +538,182 @@ def logs(db, paging, action, target_type):
             details_json=row.metadata_json,
             created_at=row.created_at,
         ),
+    )
+
+
+def activity_query(
+    q="",
+    user_id=None,
+    email="",
+    category="",
+    event_type="",
+    entity_type="",
+    date_from=None,
+    date_to=None,
+):
+    p = PlatformEvent
+    stmt = select(p)
+    if q:
+        terms = [
+            col.icontains(q, autoescape=True)
+            for col in (p.actor_email, p.summary, p.event_type, p.entity_id)
+        ]
+        if q.isdecimal() and len(q) < 10:
+            terms.append(p.actor_user_id == int(q))
+        stmt = stmt.where(or_(*terms))
+    if user_id is not None:
+        stmt = stmt.where(p.actor_user_id == user_id)
+    if email:
+        stmt = stmt.where(p.actor_email.icontains(email, autoescape=True))
+    if category:
+        stmt = stmt.where(p.event_category.in_(category.upper().split(",")))
+    if event_type:
+        stmt = stmt.where(p.event_type == event_type.upper())
+    if entity_type:
+        stmt = stmt.where(p.entity_type == entity_type)
+    if date_from:
+        stmt = stmt.where(p.created_at >= datetime.combine(date_from, time.min, UTC))
+    if date_to:
+        stmt = stmt.where(p.created_at <= datetime.combine(date_to, time.max, UTC))
+    return stmt.order_by(p.created_at.desc(), p.id.desc())
+
+
+def event_data(row):
+    data = {c.name: getattr(row, c.name) for c in PlatformEvent.__table__.columns}
+    if row.created_at.tzinfo is None:
+        data["created_at"] = row.created_at.replace(tzinfo=UTC)
+    return data
+
+
+def activity_csv(db, stmt):
+    import json
+
+    def cell(value):
+        if isinstance(value, (list, dict)):
+            return json.dumps(value, ensure_ascii=False)
+        if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+            return "'" + value
+        return value
+
+    buf = StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(PlatformEvent.__table__.columns.keys())
+    yield buf.getvalue()
+    for row in db.scalars(stmt.execution_options(yield_per=500)):
+        buf.seek(0)
+        buf.truncate()
+        writer.writerow(map(cell, event_data(row).values()))
+        yield buf.getvalue()
+
+
+def inspector(db, uid):
+    u = db.get(User, uid)
+    if not u:
+        raise HTTPException(404, "User not found")
+
+    def fields(obj, names):
+        return {k: getattr(obj, k) for k in names.split()}
+
+    def profile(p, worker):
+        if not p:
+            return None
+        result = fields(
+            p, "verification_status avg_rating total_reviews behavioral_summary_json"
+        )
+        if worker:
+            result.update(
+                fields(
+                    p,
+                    "full_name trust_tier completion_rate_pct on_time_rate_pct no_show_count completed_engagements_count",
+                )
+            )
+            result.update(
+                city=db.get(City, p.city_id).name,
+                locality=db.get(Locality, p.locality_id).name,
+                categories=list(
+                    db.scalars(
+                        select(JobCategory.name).where(
+                            JobCategory.id.in_(p.primary_category_ids)
+                        )
+                    )
+                ),
+            )
+        else:
+            result.update(fields(p, "business_name employer_type"))
+        return result
+
+    participant = or_(Engagement.worker_id == uid, Engagement.employer_id == uid)
+    deals = select(Engagement).where(participant)
+    counts = {}
+    recent = {}
+    for name, stmt, model, extra in [
+        ("jobs", select(Job).filter_by(employer_id=uid), Job, "title"),
+        (
+            "applications",
+            select(Application).filter_by(worker_id=uid),
+            Application,
+            "job_id",
+        ),
+        ("engagements", deals, Engagement, "job_id agreed_amount"),
+        (
+            "disputes",
+            select(Dispute).join(Engagement).where(participant),
+            Dispute,
+            "engagement_id",
+        ),
+    ]:
+        counts[name] = db.scalar(select(func.count()).select_from(stmt.subquery()))
+        recent[name] = [
+            fields(r, "id status " + extra)
+            for r in db.scalars(stmt.order_by(model.id.desc()).limit(10))
+        ]
+    for name, states in dict(
+        active=["ACTIVE", "COMPLETION_REQUESTED"],
+        completed=["COMPLETED"],
+        disputed=["DISPUTED"],
+    ).items():
+        counts[name + "_engagements"] = db.scalar(
+            select(func.count())
+            .select_from(Engagement)
+            .where(participant, Engagement.status.in_(states))
+        )
+
+    def total(owner, bucket, entry):
+        n = db.scalar(
+            select(func.sum(LedgerEntry.amount))
+            .select_from(LedgerEntry)
+            .join(EscrowRecord)
+            .join(Engagement)
+            .where(
+                owner == uid,
+                LedgerEntry.account_bucket == bucket,
+                LedgerEntry.entry_type == entry,
+            )
+        )
+        return f"\u20b9{n or 0:,.2f}"
+
+    docs = []
+    for d in db.scalars(
+        select(VerificationDocument)
+        .filter_by(user_id=uid)
+        .order_by(VerificationDocument.id.desc())
+    ):
+        info = serialize(d)
+        info["preview_available"] = bool(info["document_url"])
+        docs.append(info)
+    return dict(
+        account=fields(u, "id email phone is_active is_admin created_at token_version"),
+        worker_profile=profile(u.worker_profile, True),
+        employer_profile=profile(u.employer_profile, False),
+        verification_documents=docs,
+        counts=counts,
+        recent=recent,
+        escrow=dict(
+            funded=total(Engagement.employer_id, B.EMPLOYER_SANDBOX, "DEBIT"),
+            earned=total(Engagement.worker_id, B.WORKER_PAYOUT, "CREDIT"),
+            refunded=total(Engagement.employer_id, B.EMPLOYER_SANDBOX, "CREDIT"),
+        ),
+        activity=[
+            event_data(r) for r in db.scalars(activity_query(user_id=uid).limit(25))
+        ],
     )

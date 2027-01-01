@@ -1,3 +1,4 @@
+from app.services.activity_service import track
 from app.models import (
     Application,
     Conversation,
@@ -98,7 +99,41 @@ def member(db, cid, uid):
 
 def send(db, c, uid, body):
     eligible(db, c.job_id, c.worker_id)
+    import re
+    from app.models import EscrowRecord
+
     m = Message(conversation_id=c.id, sender_id=uid, body=body)
+    if re.search(
+        r"(?<!\d)(?:\+?91[ -]?)?[6-9](?:[ -]?\d){9}(?!\d)|@(?:ybl|okaxis|okhdfcbank|okicici|oksbi|paytm|upi)\b",
+        body,
+        re.I,
+    ):
+        protected = db.scalar(
+            select(Engagement.id)
+            .outerjoin(EscrowRecord)
+            .where(
+                Engagement.job_id == c.job_id,
+                Engagement.worker_id == c.worker_id,
+                or_(
+                    Engagement.status == "COMPLETED",
+                    EscrowRecord.status.in_(
+                        ("FUNDS_HELD", "WORK_STARTED", "COMPLETION_REQUESTED")
+                    ),
+                ),
+            )
+        )
+        if not protected:
+            track(
+                db,
+                uid,
+                "WORKER" if uid == c.worker_id else "EMPLOYER",
+                "CHAT",
+                "CHAT_LEAKAGE_WARNING",
+                "conversation",
+                c.id,
+                "Displayed a pre-escrow payment warning.",
+            )
+            m.safety_warning = "Off-platform payments void escrow protection. Keep payments on EMPOWER."
     worker = uid == c.employer_id
     role = "worker" if worker else "employer"
     db.add_all(

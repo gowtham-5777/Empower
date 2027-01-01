@@ -1,3 +1,4 @@
+from app.services.activity_service import track
 from app.models import (
     Application,
     City,
@@ -28,9 +29,76 @@ def get_job(db, job_id, owner=None, lock=False):
     return job
 
 
+def check_bulk(owner, data):
+    if data.is_bulk_campaign or data.vacancies > 5:
+        if owner.employer_type != EmployerType.ORGANIZATION:
+            raise HTTPException(
+                403,
+                "Bulk campaigns and more than five vacancies require an organization",
+            )
+        if owner.verification_status != "VERIFIED":
+            raise HTTPException(
+                403, "Verify your business GSTIN or Trade License before bulk hiring."
+            )
+
+
 def save(db, owner, data, job=None):
     if job:
-        if job.status not in ("DRAFT", "OPEN") or job.vacancies_filled:
+        from decimal import Decimal, InvalidOperation
+
+        active = db.scalar(
+            select(Application.id).where(
+                Application.job_id == job.id,
+                Application.status.in_(("APPLIED", "SHORTLISTED", "ACCEPTED")),
+            )
+        )
+        if active:
+            for key in (
+                "compensation_min",
+                "compensation_max",
+                "pay_frequency",
+                "city_id",
+                "locality_id",
+                "duration_text",
+            ):
+                if key not in data:
+                    continue
+                old = getattr(job, key)
+                try:
+                    same = old == (
+                        Decimal(str(data[key]))
+                        if isinstance(old, (Decimal, int))
+                        else data[key]
+                    )
+                except InvalidOperation:
+                    same = False
+                if not same:
+                    raise HTTPException(
+                        409,
+                        "Core pay, location, and duration are locked once workers have applied",
+                    )
+        if job.status == "FILLED" or job.vacancies_filled:
+            if (
+                set(data) == {"description"}
+                and job.status in ("OPEN", "FILLED")
+                and isinstance(data["description"], str)
+                and 0 < len(data["description"].strip()) <= 10000
+            ):
+                job.description = data["description"].strip()
+                track(
+                    db,
+                    owner.user_id,
+                    "EMPLOYER",
+                    "JOB",
+                    "JOB_UPDATED",
+                    "job",
+                    job.id,
+                    "Clarified a job description.",
+                )
+                db.commit()
+                return job
+            raise HTTPException(409, "Only description clarifications are allowed")
+        if job.status not in ("DRAFT", "OPEN"):
             raise HTTPException(409, "This job can no longer be edited")
         try:
             data = JobInput.model_validate(
@@ -40,12 +108,7 @@ def save(db, owner, data, job=None):
             raise RequestValidationError(exc.errors(include_context=False))
         if data.status != job.status:
             raise HTTPException(409, "Use a job status action")
-    if owner.employer_type != EmployerType.ORGANIZATION and (
-        data.is_bulk_campaign or data.vacancies > 5
-    ):
-        raise HTTPException(
-            403, "Bulk campaigns and more than five vacancies require an organization"
-        )
+    check_bulk(owner, data)
     city = db.get(City, data.city_id)
     locality = db.get(Locality, data.locality_id)
     if (
@@ -59,7 +122,32 @@ def save(db, owner, data, job=None):
     job = job or Job(employer_id=owner.user_id)
     for field, value in data.model_dump().items():
         setattr(job, field, value)
+    new = job.id is None
     db.add(job)
+    db.flush()
+    track(
+        db,
+        owner.user_id,
+        "EMPLOYER",
+        "JOB",
+        "JOB_CREATED" if new else "JOB_UPDATED",
+        "job",
+        job.id,
+        "Created a job." if new else "Updated a job.",
+        city_id=job.city_id,
+    )
+    if new and job.status == "OPEN":
+        track(
+            db,
+            owner.user_id,
+            "EMPLOYER",
+            "JOB",
+            "JOB_PUBLISHED",
+            "job",
+            job.id,
+            "Published a job.",
+            status="OPEN",
+        )
     db.commit()
     return job
 
@@ -73,7 +161,21 @@ def transition(db, job, action):
     states, target = allowed[action]
     if job.status not in states or (action == "cancel" and job.vacancies_filled):
         raise HTTPException(409, "Invalid job transition")
+    if action == "publish":
+        check_bulk(db.get(User, job.employer_id).employer_profile, job)
     job.status = target
+    verb = {"publish": "published", "cancel": "cancelled", "close": "closed"}[action]
+    track(
+        db,
+        job.employer_id,
+        "EMPLOYER",
+        "JOB",
+        "JOB_" + verb.upper(),
+        "job",
+        job.id,
+        verb.capitalize() + " a job.",
+        status=target,
+    )
     db.commit()
     return job
 
@@ -82,6 +184,7 @@ def summary(job, worker=None):
     result = {key: getattr(job, key) for key in JobInput.model_fields}
     result.update(
         id=job.id,
+        is_sample_listing=job.is_sample_listing,
         employer_id=job.employer_id,
         vacancies_filled=job.vacancies_filled,
         created_at=job.created_at,
@@ -96,7 +199,13 @@ def listings(db, filters, worker, recommended=False):
     if best and not worker:
         raise HTTPException(403, "Complete worker onboarding for matches")
     stmt = (
-        select(Job, City.name, Locality.name, JobCategory.name)
+        select(
+            Job,
+            City.name,
+            Locality.name,
+            JobCategory.name,
+            JobCategory.requires_license,
+        )
         .join(City, Job.city_id == City.id)
         .join(Locality, Job.locality_id == Locality.id)
         .join(JobCategory, Job.category_id == JobCategory.id)
@@ -139,8 +248,14 @@ def listings(db, filters, worker, recommended=False):
             stmt = stmt.order_by(Job.compensation_max.desc())
         stmt = stmt.offset(start).limit(filters.limit)
     items = [
-        dict(summary(job, worker), city=city, locality=locality, category=category)
-        for job, city, locality, category in db.execute(
+        dict(
+            summary(job, worker),
+            city=city,
+            locality=locality,
+            category=category,
+            requires_license=licensed,
+        )
+        for job, city, locality, category, licensed in db.execute(
             stmt.order_by(Job.created_at.desc(), Job.id.desc())
         )
     ]
@@ -177,11 +292,22 @@ def candidate(worker, phone, status):
         "full_name": worker.full_name,
         "skills": worker.skills,
         "experience_years": worker.experience_years,
+        **{
+            k: getattr(worker, k)
+            for k in (
+                "trust_tier",
+                "behavioral_summary_json",
+                "completion_rate_pct",
+                "no_show_count",
+                "completed_engagements_count",
+                "on_time_rate_pct",
+            )
+        },
         "verification_status": worker.verification_status,
         "avg_rating": worker.avg_rating,
-        "phone": phone
-        if status in ("SHORTLISTED", "ACCEPTED")
-        else "******" + phone[-4:],
+        "phone": (
+            phone if status in ("SHORTLISTED", "ACCEPTED") else "******" + phone[-4:]
+        ),
     }
 
 

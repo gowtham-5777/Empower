@@ -25,6 +25,7 @@ def calculate_match(worker, job):
         and worker.expected_wage <= job.compensation_max
     ):
         score += award(15, "Budget meets expected wage")
+    base = score
     score += award(
         5 if worker.availability_status == Availability.AVAILABLE else 0, "Available"
     )
@@ -33,6 +34,12 @@ def calculate_match(worker, job):
         "Verified",
     )
     score += award(round(worker.avg_rating), "Worker rating")
+    if worker.verification_status == VerificationStatus.VERIFIED:
+        tier = getattr(worker, "trust_tier", None)
+        score += award(
+            min(base + 15 - score, {"SILVER": 1, "GOLD": 2, "ELITE": 3}.get(tier, 0)),
+            f"{tier} trust tier",
+        )
     return {
         "match_score": score,
         "match_reasons": reasons or ["No matching criteria yet"],

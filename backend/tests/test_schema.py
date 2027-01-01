@@ -12,8 +12,9 @@ from app.db.base import Base
 from app.db.session import make_engine
 
 
-def test_all_18_tables_migrated_and_postgres_ddl(db):
-    assert len(Base.metadata.tables) == 18
+def test_all_21_tables_migrated_and_postgres_ddl(db):
+    assert len(Base.metadata.tables) == 21
+    assert "verification_document_blobs" in Base.metadata.tables
     tables = set(inspect(db.bind).get_table_names()) - {"alembic_version"}
     assert tables == set(Base.metadata.tables)
     for table in Base.metadata.sorted_tables:

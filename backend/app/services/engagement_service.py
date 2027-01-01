@@ -1,5 +1,6 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from app.services.activity_service import execution
 from app.models import (
     City,
     Dispute,
@@ -7,6 +8,7 @@ from app.models import (
     Engagement,
     EscrowRecord,
     Locality,
+    LedgerEntry,
     Notification,
     Review,
     WorkerProfile,
@@ -78,12 +80,28 @@ def summaries(db, rows, worker):
             )
         ).all()
     )
+    payouts = dict(
+        db.execute(
+            select(EscrowRecord.engagement_id, LedgerEntry.amount)
+            .join(LedgerEntry)
+            .where(
+                EscrowRecord.engagement_id.in_(ids),
+                LedgerEntry.account_bucket == "WORKER_PAYOUT",
+                LedgerEntry.entry_type == "CREDIT",
+            )
+        ).all()
+    )
     feedback = {eid: [] for eid in ids}
     for r in db.scalars(
         select(Review).where(Review.engagement_id.in_(ids)).order_by(Review.id)
     ):
         feedback[r.engagement_id].append(
-            dict(reviewer_id=r.reviewer_id, rating=r.rating, comment=r.comment)
+            dict(
+                reviewer_id=r.reviewer_id,
+                rating=r.rating,
+                comment=r.comment,
+                behavioral_ratings=r.behavioral_ratings_json,
+            )
         )
 
     def names(cls, key):
@@ -105,6 +123,8 @@ def summaries(db, rows, worker):
         results.append(
             {
                 **vars(e),
+                "start_otp_code": None if worker else e.start_otp_code,
+                "released_worker_amount": payouts.get(e.id, 0),
                 "dispute_id": disputes.get(e.id),
                 "job": dict(
                     id=e.job_id,
@@ -170,6 +190,17 @@ def change(db, e, uid, action, data=None):
             and s
             and s.status == S.FUNDS_HELD
         )
+        if data:
+            if not worker:
+                raise HTTPException(403, "Worker only")
+            if not e.start_otp_code or data.otp_code != e.start_otp_code:
+                raise HTTPException(400, "Incorrect arrival PIN")
+            e.start_otp_verified_at = datetime.now(UTC)
+            if e.planned_days > 1:
+                from app.services.execution_service import log_day
+
+                log_day(db, e, verified=True)
+        e.start_otp_code = None
         s.status = S.WORK_STARTED
         title = "Work started"
     elif action == "request-completion":
@@ -177,6 +208,8 @@ def change(db, e, uid, action, data=None):
             raise HTTPException(403, "Worker only")
         require(e.status == E.ACTIVE and s and s.status == S.WORK_STARTED)
         e.status, s.status = E.COMPLETION_REQUESTED, S.COMPLETION_REQUESTED
+        e.completion_requested_at = datetime.now(UTC)
+        e.auto_release_at = e.completion_requested_at + timedelta(hours=48)
         title = "Please confirm work completion"
     elif action == "confirm-completion":
         from app.services.escrow_service import release
@@ -190,9 +223,30 @@ def change(db, e, uid, action, data=None):
         )
         release(db, s)
         e.status = E.COMPLETED
+        from app.services.trust_service import recalculate_trust
+
+        recalculate_trust(db, e.worker_id)
         title = "Sandbox escrow released. Reviews unlocked."
     else:
         raise HTTPException(404)
+    category, event, summary = {
+        "sign": ("ENGAGEMENT", "AGREEMENT_SIGNED", "Signed the work agreement."),
+        "dispute": ("DISPUTE", "DISPUTE_OPENED", "Opened a dispute and froze escrow."),
+        "start-work": ("ATTENDANCE", "ARRIVAL_OTP_VERIFIED", "Verified arrival.")
+        if data
+        else ("ENGAGEMENT", "WORK_STARTED", "Started work."),
+        "request-completion": (
+            "ENGAGEMENT",
+            "COMPLETION_REQUESTED",
+            "Requested completion.",
+        ),
+        "confirm-completion": (
+            "ESCROW",
+            "ESCROW_RELEASED",
+            "Confirmed completion and released sandbox funds.",
+        ),
+    }[action]
+    execution(db, e, uid, category, event, summary)
     notify(db, e, uid, title)
     db.commit()
     return describe(db, e, uid)

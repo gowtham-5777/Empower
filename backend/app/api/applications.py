@@ -64,4 +64,24 @@ def bulk(job_id: int, data: Batch, db: DB, owner: Owner):
     target = {"SHORTLIST": "SHORTLISTED", "ACCEPT": "ACCEPTED", "REJECT": "REJECTED"}[
         data.action
     ]
-    return service.change(db, job_id, data.application_ids, target, owner=owner)
+    return service.change(
+        db, job_id, data.application_ids, target, owner=owner, bulk=True
+    )
+
+
+@router.post("/applications/{application_id}/standby")
+def standby(application_id: int, db: DB, owner: Owner):
+    return service.change(
+        db,
+        service.application_job(db, application_id),
+        [application_id],
+        "STANDBY",
+        owner=owner,
+    )[0]
+
+
+@router.post("/jobs/{job_id}/applications/{application_id}/promote-standby")
+def promote(job_id: int, application_id: int, db: DB, owner: Owner):
+    return service.change(
+        db, job_id, [application_id], "ACCEPTED", owner=owner, promote=True
+    )[0]

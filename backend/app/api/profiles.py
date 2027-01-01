@@ -1,5 +1,7 @@
-import uuid
-from pathlib import Path
+from app.services.activity_service import submission
+from app.services.readiness import readiness
+from app.services.storage_service import storage, validate_and_optimize_upload, MIME
+from fastapi import Response
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -37,7 +39,7 @@ def profile_response(profile):
     return jsonable_encoder({column.name: getattr(profile, column.name) for column in profile.__table__.columns})
 
 
-async def store_upload(upload: UploadFile) -> Path:
+async def store_upload(upload: UploadFile, adapter):
     contents = await upload.read(MAX_UPLOAD_BYTES + 1)
     await upload.close()
     if len(contents) > MAX_UPLOAD_BYTES:
@@ -50,11 +52,10 @@ async def store_upload(upload: UploadFile) -> Path:
     rule = signatures.get(upload.content_type)
     if not rule or not contents.startswith(rule[0]):
         raise HTTPException(422, "Upload a valid PDF, PNG or JPEG proof")
-    directory = get_settings().upload_dir.resolve()
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / (uuid.uuid4().hex + rule[1])
-    path.write_bytes(contents)
-    return path
+    if upload.content_type == "application/pdf":
+        return adapter.save(contents,"pdf",upload.filename)
+    data,ext,_=validate_and_optimize_upload(contents,upload.filename,upload.content_type)
+    return adapter.save(data,ext,upload.filename)
 
 
 async def save_profile(workspace, data, proof_file, create, user, db):
@@ -90,7 +91,8 @@ async def save_profile(workspace, data, proof_file, create, user, db):
     stored_path = None
     try:
         if proof_file:
-            stored_path = await store_upload(proof_file)
+            adapter=storage(db,get_settings().storage_backend)
+            stored_path = await store_upload(proof_file,adapter)
         values = payload.model_dump(exclude={"proof"})
         if not profile:
             profile = model(user_id=user.id, **values)
@@ -101,16 +103,19 @@ async def save_profile(workspace, data, proof_file, create, user, db):
         if stored_path:
             document = VerificationDocument(user_id=user.id, target_workspace=workspace,
                 doc_type=payload.proof.doc_type, doc_number_masked=payload.proof.doc_number_masked,
-                file_url=stored_path.name)
+                storage_backend=get_settings().storage_backend,storage_key=stored_path,file_url=stored_path)
             db.add(document)
+            submission(db,document)
         # Updating identity data always requires re-verification.
         profile.verification_status = VerificationStatus.PENDING
         profile.onboarding_completed = True
+        from app.services.trust_service import recalculate_trust
+        recalculate_trust(db,profile.user_id,"worker" if profile.__tablename__=="worker_profiles" else "employer")
         db.commit()
     except Exception as exc:
         db.rollback()
-        if stored_path:
-            stored_path.unlink(missing_ok=True)
+        if stored_path and get_settings().storage_backend!="db":
+            adapter.delete(stored_path)
         if isinstance(exc, IntegrityError):
             raise HTTPException(409, "Profile changed concurrently; refresh and try again")
         raise
@@ -132,6 +137,11 @@ async def update_worker(data: Annotated[str, Form()], proof_file: Annotated[Uplo
 @router.get("/worker")
 def read_worker(profile=Depends(require_worker_profile)):
     return profile_response(profile)
+
+
+@router.get("/worker/readiness")
+def worker_readiness(profile=Depends(require_worker_profile),db:Session=Depends(get_db)):
+    return readiness(db,profile)
 
 
 @router.post("/employer", status_code=201)
@@ -156,6 +166,10 @@ def read_document(document_id: int, user: User = Depends(get_current_user), db: 
     document = db.get(VerificationDocument, document_id)
     if not document or (document.user_id != user.id and not user.is_admin):
         raise HTTPException(404, "Document not found")
+    if document.storage_key:
+        ext=document.storage_key.split(".")[-1]
+        return Response(storage(db,document.storage_backend).read(document.storage_key),media_type=MIME[ext],
+                        headers={"Content-Disposition":"attachment","Cache-Control":"no-store"})
     root = get_settings().upload_dir.resolve()
     path = (root / document.file_url).resolve()
     if path.parent != root or not path.is_file():

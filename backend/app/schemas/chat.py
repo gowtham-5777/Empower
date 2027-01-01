@@ -15,6 +15,7 @@ class Text(BaseModel):
 
 
 class ChatMessage(Text):
+    safety_warning: str | None = None
     id: int
     sender_id: int
     created_at: datetime

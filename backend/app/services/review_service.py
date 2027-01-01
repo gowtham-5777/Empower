@@ -1,9 +1,8 @@
-from decimal import ROUND_HALF_UP, Decimal
-
+from app.services.activity_service import track
 from app.models import EmployerProfile, Engagement, Review, WorkerProfile
 from app.services.engagement_service import notify, require
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 
 def profile(db, uid, role, lock=False):
@@ -31,21 +30,32 @@ def submit(db, e, uid, data):
     target, role = (
         (e.worker_id, "worker") if uid == e.employer_id else (e.employer_id, "employer")
     )
-    p = profile(db, target, role, lock=True)
+    from app.services.trust_service import DIMENSIONS, recalculate_trust
+
+    if set(data.behavioral_ratings or {}) - set(DIMENSIONS[role]):
+        raise HTTPException(422, "Invalid rating dimension for this role")
     r = Review(
-        engagement_id=e.id, reviewer_id=uid, reviewee_id=target, **data.model_dump()
+        engagement_id=e.id,
+        reviewer_id=uid,
+        reviewee_id=target,
+        rating=data.rating,
+        comment=data.comment,
+        behavioral_ratings_json=data.behavioral_ratings,
     )
     db.add(r)
-    db.flush()
-    total, count = db.execute(
-        received(target, role).with_only_columns(
-            func.sum(Review.rating), func.count(Review.id)
-        )
-    ).one()
-    p.avg_rating = (Decimal(total) / count).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
-    )
-    p.total_reviews = count
+    recalculate_trust(db, target, role)
     notify(db, e, uid, "New review")
+    db.flush()
+    track(
+        db,
+        uid,
+        "WORKER" if uid == e.worker_id else "EMPLOYER",
+        "REVIEW",
+        "REVIEW_SUBMITTED",
+        "review",
+        r.id,
+        "Submitted a review.",
+        rating=r.rating,
+    )
     db.commit()
     return r

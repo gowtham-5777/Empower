@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, date
 from decimal import Decimal
 from typing import Literal
 
@@ -34,6 +34,7 @@ class Counterpart(BaseModel):
 
 
 class Agreement(BaseModel):
+    released_worker_amount: Decimal
     dispute_id: int | None = None
     id: int
     job_id: int
@@ -53,3 +54,28 @@ class Agreement(BaseModel):
     can_review: bool
     has_reviewed: bool
     reviews: list[dict]
+
+    signature_expires_at: datetime | None
+    scheduled_start_at: datetime | None
+    start_otp_code: str | None
+    start_otp_verified_at: datetime | None
+    completion_requested_at: datetime | None
+    auto_release_at: datetime | None
+    planned_days: int
+    verified_days: int
+    no_show_reported_at: datetime | None
+    cancellation_policy_applied: str | None
+    safety_flagged: bool
+
+
+class Arrival(BaseModel):
+    otp_code: str
+
+
+class CheckIn(BaseModel):
+    work_date: date | None = None
+    notes: str | None = Field(None, max_length=500)
+
+
+class Safety(BaseModel):
+    description: str = Field("Urgent safety incident", min_length=1, max_length=5000)

@@ -1,8 +1,10 @@
+import secrets
 import hashlib
 import hmac
 import sys
 
 import httpx
+from app.services.activity_service import track
 from app.core.config import get_settings
 from app.models import EscrowRecord, LedgerEntry
 from app.models.enums import AccountBucket as B
@@ -90,6 +92,18 @@ def create_order(db, e, uid):
             if gateway
             else f"order_sandbox_{e.id}"
         )
+        db.flush()
+        track(
+            db,
+            uid,
+            "EMPLOYER",
+            "ESCROW",
+            "ESCROW_ORDER_CREATED",
+            "escrow",
+            s.id,
+            "Created a sandbox payment order.",
+            amount=str(s.gross_amount),
+        )
     db.commit()
     return dict(
         escrow_id=s.id,
@@ -152,10 +166,22 @@ def verify(db, e, uid, p):
         require(s.razorpay_payment_id == pid)
         return s
     s.razorpay_payment_id = pid
+    e.start_otp_code = f"{secrets.randbelow(10000):04d}"
     s.status = S.FUNDS_HELD
     post_entries(db, s, "Funding", B.EMPLOYER_SANDBOX, {B.ESCROW_HOLD: s.gross_amount})
     notify(db, e, uid, "Sandbox escrow funded")
     try:
+        track(
+            db,
+            uid,
+            "EMPLOYER",
+            "ESCROW",
+            "ESCROW_FUNDED",
+            "escrow",
+            s.id,
+            "Verified payment and funded sandbox escrow.",
+            amount=str(s.gross_amount),
+        )
         db.commit()
     except IntegrityError:
         db.rollback()

@@ -39,7 +39,17 @@ python -m alembic check
 python -m app.db.seed
 ```
 
-Seed reference data only. Production rejects demo seeding, quick login, and password or cookie access for the reserved @empower.demo domain. Retire old demo deployments and rotate their signing keys.
+The command above seeds reference data only. For a curated production pilot, run the following from `backend/` after applying migrations.
+
+```sh
+python -m app.db.seed --showcase
+```
+
+This includes the reference data. Expect three **Pilot sample** listings per launch city and one inactive internal publisher. Repeat to refresh future dates. Verify that the overview reports 15 samples and that applying is blocked. Leave `VITE_ENABLE_DEMO_LOGIN=false`. Sprint 9 verification passed 155 backend tests and 11 Chromium journeys. See [verification](SPRINT_9_VERIFICATION.md).
+
+For absolute social preview URLs, set `VITE_SITE_URL` to the canonical HTTPS origin at build time or use Vercel’s `VERCEL_PROJECT_PRODUCTION_URL`. Before inviting real users, publish the operator’s privacy contact and retention schedule and obtain legal review of the pilot terms. Use synthetic data throughout the pilot.
+
+Production rejects demo seeding, quick login, and password or cookie access for the reserved @empower.demo domain. Retire old demo deployments and rotate their signing keys.
 
 ### Private administrator
 
@@ -62,3 +72,13 @@ In `frontend/vercel.json` replace exactly `https://replace-empower-api.onrender.
 - In Chrome and Safari, use a fresh session to sign in. Inspect network requests for the Vercel host and the session cookie for HttpOnly, Secure, SameSite=Lax, Path=/ and no Domain. Reload a protected route and confirm `/api/auth/session` returns the same account. Log out and confirm it returns null.
 - Check the public network, reduced-motion fallback, and a workspace opened directly. Only the motion-enabled landing page should request the hero bundle. Use synthetic proofs and the simulator for checkout.
 - For 403s compare the browser Origin with `FRONTEND_URL`. For HTML on API routes check rewrite order. For 503s check Render logs, database branch, TLS and URL settings without printing secrets.
+
+## Scheduled lifecycle sweeps
+
+Set the same private random CRON_SECRET_KEY on the API and external scheduler. Keep it out of public frontend variables, logs and source control. Set API_BASE_URL to the HTTPS backend origin. For example, run this entry every 15 minutes on a cron host with both variables injected into its environment.
+
+~~~cron
+*/15 * * * * curl --fail --silent --show-error --max-time 120 -X POST -H "X-Cron-Secret: $CRON_SECRET_KEY" "$API_BASE_URL/api/internal/lifecycle-sweeps"
+~~~
+
+The endpoint uses header authentication and needs no browser cookie or Origin. A missing server key disables it (503). Invalid credentials return 401. Monitor failures and the returned expired_jobs, timed_out_offers and auto_released_engagements counts. Successful runs appear as SYSTEM activity. Configure the reverse proxy to replace untrusted forwarded headers before using logged IPs for attribution.

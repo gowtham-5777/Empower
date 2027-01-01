@@ -1,8 +1,9 @@
-"""Run from backend: python -m app.db.seed [--demo]. Migrate before seeding."""
+"""Run from backend: python -m app.db.seed [--demo] [--showcase]. Migrate before seeding."""
 
+import secrets
 import argparse
 import re
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime, UTC
 
 from app.core.config import get_settings
 from app.core.security import hash_password
@@ -130,7 +131,14 @@ def slugify(value):
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
 
 
-def seed(db: Session, *, demo: bool = False, operations: bool = True):
+def seed(
+    db: Session,
+    *,
+    showcase: bool = False,
+    demo: bool = False,
+    operations: bool = True,
+    execution: bool = False,
+):
     settings = get_settings()
     if demo and settings.environment == "production":
         raise ValueError("Demo accounts cannot be seeded in production")
@@ -159,6 +167,9 @@ def seed(db: Session, *, demo: bool = False, operations: bool = True):
                 )
             )
     db.flush()
+    if showcase:
+        seed_showcase(db)
+        db.flush()
     if demo:
         city = db.scalar(select(City).where(City.name == "Hyderabad"))
         locality = db.scalar(
@@ -205,9 +216,11 @@ def seed(db: Session, *, demo: bool = False, operations: bool = True):
                     EmployerProfile(
                         **common,
                         display_name="Priya Sharma" if index == 2 else "Ravi Rao",
-                        employer_type=EmployerType.INDIVIDUAL
-                        if index == 2
-                        else EmployerType.ORGANIZATION,
+                        employer_type=(
+                            EmployerType.INDIVIDUAL
+                            if index == 2
+                            else EmployerType.ORGANIZATION
+                        ),
                         business_name="Deccan Logistics Demo" if index == 3 else None,
                         industry="Logistics" if index == 3 else None,
                         business_reg_number="DEMO-REG-0001" if index == 3 else None,
@@ -216,9 +229,9 @@ def seed(db: Session, *, demo: bool = False, operations: bool = True):
             db.add(
                 VerificationDocument(
                     user_id=user.id,
-                    target_workspace=Workspace.WORKER
-                    if index == 1
-                    else Workspace.EMPLOYER,
+                    target_workspace=(
+                        Workspace.WORKER if index == 1 else Workspace.EMPLOYER
+                    ),
                     doc_type=DocType.GSTIN if index == 3 else DocType.DRIVING_LICENSE,
                     doc_number_masked="****DEMO",
                     file_url="demo://synthetic-proof",
@@ -228,6 +241,36 @@ def seed(db: Session, *, demo: bool = False, operations: bool = True):
             )
         db.flush()
         seed_marketplace(db, operations)
+        db.flush()
+        if execution:
+            seed_execution(db)
+        db.flush()
+        for doc in db.scalars(
+            select(VerificationDocument).where(
+                VerificationDocument.file_url.like("demo://%"),
+                VerificationDocument.auto_score.is_(None),
+            )
+        ):
+            approved = doc.status == "APPROVED"
+            doc.document_number_masked = doc.doc_number_masked
+            if doc.doc_type == "DRIVING_LICENSE":
+                doc.expiry_date = date.today() + timedelta(days=1825)
+                doc.license_class = "LMV"
+            if approved:
+                doc.verified_at = datetime.now(UTC)
+            doc.auto_score = 95 if approved else 80
+            doc.auto_verdict = "AUTO_VERIFIED" if approved else "MANUAL_REVIEW"
+            doc.analysis_report_json = dict(
+                pillars=dict(
+                    format=30, registry=30, image=20, selfie=15 if approved else 0
+                ),
+                quality=dict(width=960, height=640, brightness=144, sharpness=340),
+                risk_flags=[] if approved else ["SELFIE_REVIEW"],
+                reasons=[] if approved else ["Renewal needs a clear selfie."],
+            )
+        if execution:
+            db.flush()
+            seed_activity(db)
     db.commit()
 
 
@@ -470,6 +513,413 @@ DEMO_JOBS = [
 ]
 
 
+def seed_activity(db):
+    from datetime import datetime, UTC, timedelta
+    from app.models import PlatformEvent, Engagement, EscrowRecord
+    from app.services.activity_service import record_platform_event
+
+    users = {
+        u.id: u
+        for u in db.scalars(
+            select(User).where(
+                User.email.in_(
+                    [
+                        role + "@empower.demo"
+                        for role in ("worker", "admin", "individual", "organization")
+                    ]
+                )
+            )
+        )
+    }
+    admin = next(u for u in users.values() if u.is_admin)
+    if db.scalar(
+        select(PlatformEvent.id).filter_by(
+            actor_user_id=admin.id, event_type="DEMO_REVIEW"
+        )
+    ):
+        return
+    stamp = datetime.now(UTC) - timedelta(days=2)
+
+    def add(uid, category, event, entity, key, summary, **context):
+        nonlocal stamp
+        stamp += timedelta(minutes=17)
+        row = record_platform_event(
+            db,
+            actor=users[uid],
+            event_category=category,
+            event_type=event,
+            entity_type=entity,
+            entity_id=key,
+            summary=summary,
+            metadata=context,
+        )
+        row.created_at = stamp
+
+    for uid in users:
+        add(uid, "AUTH", "LOGIN_SUCCESS", "user", uid, "Signed in.")
+    for d in db.scalars(
+        select(VerificationDocument)
+        .where(
+            VerificationDocument.user_id.in_(users.keys()),
+            VerificationDocument.file_url.like("demo://%"),
+        )
+        .order_by(VerificationDocument.id)
+    ):
+        add(
+            d.user_id,
+            "KYC",
+            "KYC_SUBMITTED",
+            "verification_document",
+            d.id,
+            "Submitted proof.",
+        )
+        add(
+            d.user_id,
+            "KYC",
+            "KYC_" + d.auto_verdict,
+            "verification_document",
+            d.id,
+            "Proof passed automated checks."
+            if d.auto_verdict == "AUTO_VERIFIED"
+            else "Proof flagged for review.",
+            score=d.auto_score,
+        )
+    for job in db.scalars(
+        select(Job).where(Job.employer_id.in_(users.keys())).order_by(Job.id)
+    ):
+        add(
+            job.employer_id,
+            "JOB",
+            "JOB_PUBLISHED",
+            "job",
+            job.id,
+            "Published a job.",
+            city_id=job.city_id,
+        )
+    for a in db.scalars(
+        select(Application)
+        .where(Application.worker_id.in_(users.keys()))
+        .order_by(Application.id)
+    ):
+        add(
+            a.worker_id,
+            "APPLICATION",
+            "APPLICATION_SUBMITTED",
+            "application",
+            a.id,
+            "Applied for a job.",
+            job_id=a.job_id,
+        )
+    for e, s in db.execute(
+        select(Engagement, EscrowRecord)
+        .join(EscrowRecord)
+        .where(
+            Engagement.worker_id.in_(users.keys()),
+            Engagement.employer_id.in_(users.keys()),
+        )
+        .order_by(Engagement.id)
+    ):
+        add(
+            e.employer_id,
+            "ESCROW",
+            "ESCROW_FUNDED",
+            "escrow",
+            s.id,
+            "Funded sandbox escrow.",
+            amount=str(s.gross_amount),
+        )
+        if e.status == "DISPUTED":
+            add(
+                e.worker_id,
+                "DISPUTE",
+                "DISPUTE_OPENED",
+                "engagement",
+                e.id,
+                "Opened a payment dispute.",
+            )
+        if e.status == "COMPLETED":
+            add(
+                e.worker_id,
+                "ATTENDANCE",
+                "ARRIVAL_OTP_VERIFIED",
+                "engagement",
+                e.id,
+                "Verified arrival.",
+            )
+            add(
+                e.employer_id,
+                "ATTENDANCE",
+                "ATTENDANCE_VERIFIED",
+                "engagement",
+                e.id,
+                "Verified attendance.",
+            )
+            add(
+                e.employer_id,
+                "ESCROW",
+                "ESCROW_RELEASED",
+                "escrow",
+                s.id,
+                "Released sandbox escrow.",
+                amount=str(s.net_worker_amount),
+            )
+    add(
+        admin.id,
+        "ADMIN",
+        "DEMO_REVIEW",
+        None,
+        None,
+        "Reviewed the demo verification queue.",
+    )
+
+
+# Locality, category order, title, scope, skill, days, daily rate and seats.
+PILOT = {
+    "Hyderabad": [
+        (
+            "Uppal",
+            3,
+            "Seasonal rice mill workers",
+            "Weigh arrivals and stack labelled grain bags with the morning crew.",
+            "Grain handling",
+            45,
+            900,
+            12,
+        ),
+        (
+            "Ameerpet",
+            5,
+            "15-day shop caretaker",
+            "Open a bookshop and reconcile sales at closing during owner leave.",
+            "Billing",
+            15,
+            950,
+            1,
+        ),
+        (
+            "Kondapur",
+            14,
+            "AC repair technician",
+            "Service split units and document repairs across two apartment blocks.",
+            "AC servicing",
+            6,
+            1600,
+            1,
+        ),
+    ],
+    "Chennai": [
+        (
+            "Mylapore",
+            2,
+            "Wedding chef",
+            "Lead vegetarian breakfast and lunch preparation for 120 guests.",
+            "Tamil cuisine",
+            2,
+            4200,
+            1,
+        ),
+        (
+            "Guindy",
+            6,
+            "Warehouse loading crew",
+            "Scan and sort outgoing appliance cartons using pallet trolleys.",
+            "Stock handling",
+            21,
+            950,
+            10,
+        ),
+        (
+            "Velachery",
+            16,
+            "Nursery gardener",
+            "Pot seedlings and prepare balcony garden orders each morning.",
+            "Plant care",
+            10,
+            800,
+            1,
+        ),
+    ],
+    "Bangalore": [
+        (
+            "Whitefield",
+            8,
+            "Conference catering staff",
+            "Prepare buffet stations and serve delegates during a trade fair.",
+            "Guest service",
+            4,
+            1200,
+            16,
+        ),
+        (
+            "Indiranagar",
+            17,
+            "Home tutor for science",
+            "Coach two students through Class 10 revision for two hours each afternoon.",
+            "Physics",
+            12,
+            900,
+            1,
+        ),
+        (
+            "HSR Layout",
+            7,
+            "Bakery delivery partner",
+            "Deliver prepaid breakfast orders by scooter. Fuel allowance included.",
+            "Navigation",
+            20,
+            1000,
+            1,
+        ),
+    ],
+    "Delhi": [
+        (
+            "Dwarka",
+            1,
+            "3-month private driver",
+            "Drive a family sedan on weekday school and office routes.",
+            "City driving",
+            90,
+            1250,
+            1,
+        ),
+        (
+            "Saket",
+            19,
+            "Elder care assistant",
+            "Provide daytime companionship and help with walks and meal preparation.",
+            "Companionship",
+            30,
+            1100,
+            1,
+        ),
+        (
+            "Rohini",
+            12,
+            "Community hall painters",
+            "Prepare interior surfaces and apply two coats before reopening.",
+            "Painting",
+            8,
+            1200,
+            8,
+        ),
+    ],
+    "Mumbai": [
+        (
+            "Powai",
+            18,
+            "Office records assistant",
+            "Index supplier invoices and reconcile monthly spreadsheets.",
+            "Excel",
+            14,
+            1100,
+            1,
+        ),
+        (
+            "Dadar",
+            11,
+            "Exhibition carpenter",
+            "Assemble modular stalls and fit display shelves from supplied plans.",
+            "Joinery",
+            5,
+            1500,
+            2,
+        ),
+        (
+            "Kurla",
+            20,
+            "Scooter service mechanic",
+            "Complete routine brake and oil checks for a local delivery fleet.",
+            "Vehicle maintenance",
+            10,
+            1400,
+            1,
+        ),
+    ],
+}
+
+
+def seed_showcase(db):
+    email = "pilot-showcase@empower.internal"
+    name = "EMPOWER Pilot Partner"
+    publisher = db.scalar(select(User).filter_by(email=email).with_for_update())
+    places = {
+        (city, place): (cid, lid)
+        for city, place, cid, lid in db.execute(
+            select(City.name, Locality.name, City.id, Locality.id).join(Locality)
+        )
+    }
+    categories = dict(db.execute(select(JobCategory.slug, JobCategory.id)).all())
+    if publisher is None:
+        cid, lid = places["Hyderabad", "Uppal"]
+        publisher = User(
+            email=email,
+            phone="internal-pilot",
+            is_active=False,
+            is_admin=False,
+            password_hash=hash_password(secrets.token_urlsafe(48)),
+        )
+        publisher.employer_profile = EmployerProfile(
+            city_id=cid,
+            locality_id=lid,
+            display_name=name,
+            business_name=name,
+            employer_type=EmployerType.ORGANIZATION,
+            industry="Marketplace",
+            business_reg_number="INTERNAL-PILOT",
+            onboarding_completed=True,
+            verification_status=VerificationStatus.VERIFIED,
+        )
+        db.add(publisher)
+        db.flush()
+    elif (
+        publisher.is_active
+        or publisher.is_admin
+        or publisher.phone != "internal-pilot"
+        or not publisher.employer_profile
+        or publisher.employer_profile.business_name != name
+    ):
+        raise ValueError("Showcase identity conflict")
+    for city, listings in PILOT.items():
+        for offset, (place, order, title, scope, skill, days, rate, seats) in enumerate(
+            listings
+        ):
+            start = date.today() + timedelta(days=7 + offset)
+            job = db.scalar(
+                select(Job).filter_by(
+                    employer_id=publisher.id, title=title, is_sample_listing=True
+                )
+            )
+            if job:
+                job.start_date = start
+                job.status = "OPEN"
+                continue
+            cid, lid = places[city, place]
+            db.add(
+                Job(
+                    employer_id=publisher.id,
+                    city_id=cid,
+                    locality_id=lid,
+                    category_id=categories[slugify(CATEGORIES[order - 1][0])],
+                    title=title,
+                    description=scope,
+                    required_skills=[skill],
+                    employment_type="SEASONAL" if order == 3 else "TEMPORARY",
+                    compensation_min=rate,
+                    compensation_max=rate,
+                    pay_frequency="DAILY",
+                    duration_text=f"{days} days",
+                    start_date=start,
+                    working_hours="2 pm to 4 pm"
+                    if order == 17
+                    else "Day shift, 8 hours",
+                    vacancies=seats,
+                    is_bulk_campaign=seats > 5,
+                    is_sample_listing=True,
+                    status="OPEN",
+                )
+            )
+
+
 def seed_marketplace(db, operations):
     users = dict(
         db.execute(
@@ -525,9 +975,11 @@ def seed_marketplace(db, operations):
             pay_frequency=unit,
             duration_text=f"{days} days",
             start_date=date.today() + timedelta(days=7 + i),
-            working_hours="Flexible by appointment"
-            if unit in ("HOURLY", "FIXED", "WEEKLY")
-            else "Day shift, 8 hours",
+            working_hours=(
+                "Flexible by appointment"
+                if unit in ("HOURLY", "FIXED", "WEEKLY")
+                else "Day shift, 8 hours"
+            ),
             required_skills=[skill],
             vacancies=seats,
             is_bulk_campaign=seats > 5,
@@ -652,14 +1104,115 @@ def seed_operations(db, worker, owner, place, category):
     )
 
 
+def seed_execution(db):
+    import secrets
+    from decimal import Decimal
+    from app.models import Review, EscrowRecord
+    from app.models.enums import AccountBucket as B
+    from app.services.application_service import engagement
+    from app.services.escrow_service import post_entries, release
+    from app.services.trust_service import recalculate_trust
+
+    worker = db.scalar(
+        select(User).filter_by(email="worker@empower.demo")
+    ).worker_profile
+    owner = db.scalar(select(User.id).filter_by(email="organization@empower.demo"))
+    for title, days, offset in [
+        ("Conference pickup", 1, -21),
+        ("Weekend shuttle", 1, -7),
+        ("Festival shuttle team", 4, 2),
+    ]:
+        if db.scalar(select(Job.id).filter_by(employer_id=owner, title=title)):
+            continue
+        job = Job(
+            title=title,
+            employer_id=owner,
+            city_id=worker.city_id,
+            locality_id=worker.locality_id,
+            category_id=worker.primary_category_ids[0],
+            description="Drive delegates between the station and event venue.",
+            employment_type="TEMPORARY",
+            compensation_min=Decimal(1200 * days),
+            compensation_max=Decimal(1200 * days),
+            pay_frequency="FIXED",
+            duration_text=f"{days} days",
+            start_date=date.today() + timedelta(days=offset),
+            working_hours="09:00 to 17:00",
+            status="OPEN",
+            vacancies_filled=1,
+        )
+        db.add(job)
+        db.flush()
+        a = Application(
+            job_id=job.id,
+            worker_id=worker.user_id,
+            status="ACCEPTED",
+            **calculate_match(worker, job),
+        )
+        db.add(a)
+        db.flush()
+        e = engagement(job, a)
+        job.status = "FILLED"
+        e.worker_signed_at = e.employer_signed_at = datetime.now(UTC) + timedelta(
+            days=min(0, offset - 1)
+        )
+        e.status = "ACTIVE"
+        db.add(e)
+        db.flush()
+        s = EscrowRecord(
+            engagement_id=e.id,
+            mode="SANDBOX_SIMULATED",
+            status="FUNDS_HELD",
+            gross_amount=e.agreed_amount,
+            net_worker_amount=e.net_worker_amount,
+            platform_fee_amount=e.platform_fee_amount,
+            razorpay_order_id=f"order_sandbox_{e.id}",
+            razorpay_payment_id=f"pay_sandbox_{e.id}",
+        )
+        db.add(s)
+        db.flush()
+        post_entries(
+            db, s, "Funding", B.EMPLOYER_SANDBOX, {B.ESCROW_HOLD: s.gross_amount}
+        )
+        if offset < 0:
+            e.status = "COMPLETED"
+            release(db, s)
+            db.add(
+                Review(
+                    engagement_id=e.id,
+                    reviewer_id=owner,
+                    reviewee_id=worker.user_id,
+                    rating=5 if offset == -7 else 4,
+                    comment="Arrived early and kept passengers informed.",
+                    behavioral_ratings_json=dict(
+                        punctuality=5, work_quality=4, conduct=5, reliability=5
+                    ),
+                )
+            )
+            db.add(
+                Review(
+                    engagement_id=e.id,
+                    reviewer_id=worker.user_id,
+                    reviewee_id=owner,
+                    rating=5,
+                    comment="Clear routes and prompt payment.",
+                )
+            )
+        else:
+            e.start_otp_code = f"{secrets.randbelow(10000):04d}"
+    recalculate_trust(db, worker.user_id)
+    recalculate_trust(db, owner, "employer")
+
+
 if __name__ == "__main__":
     from app.db.session import SessionLocal
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--showcase", action="store_true")
     args = parser.parse_args()
     with SessionLocal() as session:
-        seed(session, demo=args.demo)
+        seed(session, showcase=args.showcase, demo=args.demo, execution=args.demo)
     print(
         "Seed complete: 5 cities, 40 localities, 20 curated categories + Other / Custom Task."
     )

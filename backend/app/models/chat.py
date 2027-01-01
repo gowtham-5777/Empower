@@ -1,3 +1,4 @@
+import sqlalchemy as sa
 from sqlalchemy import CheckConstraint, ForeignKey, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,6 +19,7 @@ class Conversation(Created, Base):
 
 class Message(Created, Base):
     __tablename__ = "messages"
+    safety_warning: Mapped[str | None] = mapped_column(sa.String())
     id: Mapped[int] = mapped_column(primary_key=True)
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), index=True)
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))

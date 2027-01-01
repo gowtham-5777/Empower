@@ -1,3 +1,4 @@
+import sqlalchemy as sa
 from datetime import datetime
 from decimal import Decimal
 
@@ -11,6 +12,8 @@ from app.models.types import Json, enum_type
 
 class Dispute(Created, Base):
     __tablename__ = "disputes"
+    priority: Mapped[str] = mapped_column(sa.String(), server_default="NORMAL", default='NORMAL')
+    is_safety_incident: Mapped[bool] = mapped_column(sa.Boolean(), server_default="false", default=False)
     __table_args__ = (
         CheckConstraint("worker_payout_pct BETWEEN 0 AND 100", name="payout_range"),
         CheckConstraint("status != 'RESOLVED' OR (resolution_type IS NOT NULL AND resolved_by IS NOT NULL AND resolved_at IS NOT NULL AND worker_payout_pct IS NOT NULL)", name="resolution_required"),

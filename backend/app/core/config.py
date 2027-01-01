@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = "sqlite:///./empower.db"
     direct_database_url: str | None = None
+    cron_secret_key: str | None = None
     jwt_secret_key: SecretStr
     jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=120, ge=1, le=1440)
@@ -23,6 +24,11 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: SecretStr = SecretStr("")
     upload_dir: Path = ROOT / "uploads"
+    storage_backend: Literal["db", "local", "cloudinary"] = "db"
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: SecretStr = SecretStr("")
+    kyc_provider: Literal["sandbox", "cashfree", "setu"] = "sandbox"
     allow_portfolio_demo_seed: bool = False
     demo_password: SecretStr = SecretStr("EmpowerDemo!2026")
 

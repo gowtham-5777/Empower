@@ -1,3 +1,4 @@
+from app.models.types import Json
 from sqlalchemy import CheckConstraint, ForeignKey, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -6,6 +7,7 @@ from app.db.base import Base, Created
 
 class Review(Created, Base):
     __tablename__ = "reviews"
+    behavioral_ratings_json: Mapped[dict | None] = mapped_column(Json)
     __table_args__ = (
         UniqueConstraint("engagement_id", "reviewer_id"),
         CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
@@ -17,3 +19,7 @@ class Review(Created, Base):
     reviewee_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     rating: Mapped[int]
     comment: Mapped[str] = mapped_column(Text, default="")
+
+    @property
+    def behavioral_ratings(self):
+        return self.behavioral_ratings_json

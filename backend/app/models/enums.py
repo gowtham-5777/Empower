@@ -19,6 +19,9 @@ class Workspace(StrEnum):
 
 
 class DocType(StrEnum):
+    PASSPORT = "PASSPORT"
+    AADHAAR_OKYC = "AADHAAR_OKYC"
+    TRADE_LICENSE = "TRADE_LICENSE"
     DRIVING_LICENSE = "DRIVING_LICENSE"
     PAN = "PAN"
     VOTER_ID = "VOTER_ID"

@@ -1,3 +1,4 @@
+import sqlalchemy as sa
 from datetime import datetime
 from decimal import Decimal
 
@@ -11,6 +12,9 @@ from app.models.types import Json, Money, enum_type
 
 class Application(Base):
     __tablename__ = "applications"
+    is_standby: Mapped[bool] = mapped_column(sa.Boolean(), server_default="false", default=False)
+    has_schedule_conflict: Mapped[bool] = mapped_column(sa.Boolean(), server_default="false", default=False)
+    conflict_summary: Mapped[str | None] = mapped_column(sa.String())
     __table_args__ = (
         CheckConstraint("match_score BETWEEN 0 AND 100", name="match_score_range"),
         Index("uq_active_application", "job_id", "worker_id", unique=True,

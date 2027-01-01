@@ -45,6 +45,11 @@ function Thread({ thread }) {
               className={m.sender_id === user.id ? "bubble own" : "bubble"}
             >
               {m.body}
+              {m.safety_warning && (
+                <strong className="block rounded-lg bg-amber-100 p-2 text-amber-950">
+                  {m.safety_warning}
+                </strong>
+              )}
               <small title={formatDate(m.created_at)}>
                 {formatRelativeTime(m.created_at)}
               </small>

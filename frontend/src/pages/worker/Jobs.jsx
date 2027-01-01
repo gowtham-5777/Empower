@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { pluralize, formatDate } from "../../utils/format";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { useAuth } from "../../context/AuthContext";
 import { Badge, Results, Modal, Pagination } from "../../components/common/UI";
 import { Fields, Select, pay, label } from "../../components/common/Fields";
 import Match from "../../components/common/Match";
+import { Eligibility } from "../Verification";
 
 function Detail({ job, close }) {
   const [note, setNote] = useState("");
@@ -30,12 +32,23 @@ function Detail({ job, close }) {
           ))}
         </div>
         <Match item={job} />
-        {user.id === job.employer_id ? (
+        {job.is_sample_listing ? (
+          <aside className="card stack">
+            <b className="pilot">Pilot sample</b>
+            <p>
+              This is a curated pilot showcase listing. Switch to Employer mode
+              to post a live job and test the full hiring & escrow workflow.
+            </p>
+            <Link className="primary-button" to="/employer/dashboard">
+              Switch to Employer mode
+            </Link>
+          </aside>
+        ) : user.id === job.employer_id ? (
           <p>You posted this job.</p>
         ) : action.isSuccess ? (
           <p role="status">Application sent. Track it in Applications.</p>
         ) : (
-          <>
+          <Eligibility job={job}>
             <label>
               Cover note (optional)
               <textarea
@@ -53,7 +66,7 @@ function Detail({ job, close }) {
             >
               Apply
             </button>
-          </>
+          </Eligibility>
         )}
       </div>
     </Modal>
@@ -154,6 +167,7 @@ export default function Jobs({ top = false }) {
               </Badge>
             </div>
             <div className="row spread">
+              {j.is_sample_listing && <b className="pilot">Pilot sample</b>}
               <h2>{j.title}</h2>
               <strong>{pay(j)}</strong>
             </div>

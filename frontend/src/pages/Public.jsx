@@ -1,3 +1,5 @@
+import { PublicFooter, Pricing, Pillars } from "./TrustPages";
+import BrandLogo from "../components/common/BrandLogo";
 import { pluralize } from "../utils/format";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -72,6 +74,9 @@ function Explorer({ home, cities, categories, city, choose }) {
                 onClick={() => choose(city === c.id ? 0 : c.id)}
               >
                 {c.name} · {c.open_jobs}
+                {c.sample_jobs > 0 && (
+                  <span>{c.sample_jobs} pilot samples</span>
+                )}
                 <span>{c.top_categories[0]?.name || "No openings yet"}</span>
               </button>
             ))}
@@ -137,6 +142,7 @@ function Explorer({ home, cities, categories, city, choose }) {
           {query.data?.items.map((j) => (
             <article key={j.id}>
               <small>{j.category}</small>
+              {j.is_sample_listing && <b className="pilot">Pilot sample</b>}
               <h3>{j.title}</h3>
               <span>
                 <MapPin size={15} /> {j.locality}, {j.city}
@@ -145,18 +151,30 @@ function Explorer({ home, cities, categories, city, choose }) {
               <strong>{pay(j)}</strong>
               <footer>
                 {j.duration_text}{" "}
-                <Link
-                  to={
-                    user?.worker_profile
-                      ? "/worker/jobs"
-                      : user
-                        ? "/onboarding/worker"
-                        : "/login"
-                  }
-                >
-                  {user ? "Apply" : "Sign in to apply"}{" "}
-                  <ArrowUpRight size={16} />
-                </Link>
+                {j.is_sample_listing ? (
+                  <Link
+                    to={
+                      user
+                        ? "/employer/dashboard"
+                        : "/register?track=individual"
+                    }
+                  >
+                    Post a live job
+                  </Link>
+                ) : (
+                  <Link
+                    to={
+                      user?.worker_profile
+                        ? "/worker/jobs"
+                        : user
+                          ? "/onboarding/worker"
+                          : "/login"
+                    }
+                  >
+                    {user ? "Apply" : "Sign in to apply"}{" "}
+                    <ArrowUpRight size={16} />
+                  </Link>
+                )}
               </footer>
             </article>
           ))}
@@ -189,149 +207,163 @@ export default function Public({ home = false }) {
     queryFn: async () => (await api.get("/reference/categories")).data,
   });
   const stats = overview.data,
-    cities = stats?.cities || [];
+    cities = (stats?.cities || []).map((city) => ({
+      ...city,
+      sample_jobs:
+        stats.listing_groups?.find(
+          (group) => group.city_id === city.id && group.is_sample_listing,
+        )?.open_jobs || 0,
+    }));
   return (
-    <main className="showcase">
-      <nav>
-        <Link className="brand" to="/">
-          EMPOWER<span>.</span>
-        </Link>
-        <Link to="/jobs">Browse jobs</Link>
-        <Link className="pubBtn" to="/login">
-          {user ? "Workspace" : "Sign in"} <ArrowUpRight size={16} />
-        </Link>
-      </nav>
-      {overview.isError || categories.isError ? (
-        <p role="alert">
-          Marketplace unavailable.{" "}
-          <button
-            onClick={() => {
-              overview.refetch();
-              categories.refetch();
-            }}
-          >
-            Retry
-          </button>
-        </p>
-      ) : null}
-      {home && (
-        <>
-          <header>
-            <div>
-              <small>
-                <Radio size={17} /> LIVE ACROSS INDIA
-              </small>
-              <h1>
-                Local work.
-                <br />
-                <em>Real people.</em>
-              </h1>
-              <p>
-                Find a shift around the corner or hire a whole crew. Explore
-                short-term work across five Indian cities.
-              </p>
-              <div className="pubActions">
-                <Link className="pubBtn" to="/jobs">
-                  Browse jobs <ArrowRight size={18} />
-                </Link>
-                <Link to="/login">
-                  {user ? "Open workspace" : "Sign in"}{" "}
-                  <ArrowUpRight size={17} />
-                </Link>
-              </div>
-            </div>
-            <Network cities={cities} selected={city} choose={choose} />
-          </header>
-          <div className="pubStats">
-            {[
-              ["Open jobs", stats?.open_jobs],
-              ["Launch cities", stats?.active_cities],
-              ["Categories", stats?.categories],
-              ["Completed engagements", stats?.completed_engagements],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <b>{value ?? "–"}</b>
-                {label}
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      <Explorer
-        {...{ cities, city, choose, home }}
-        categories={categories.data || []}
-      />
-      {home && (
-        <>
-          <section>
-            <small>EXPLORE BY SKILL</small>
-            <h2>{stats?.categories ?? "20+"} job categories</h2>
-            <div className="sectors">
-              {categories.data?.map((c) => (
-                <Link key={c.id} to={"/jobs?category=" + c.id}>
-                  {c.name}
-                  <ArrowUpRight size={16} />
-                </Link>
-              ))}
-            </div>
-          </section>
-          <section>
-            <small>GET STARTED</small>
-            <h2>Choose your path</h2>
-            <div className="pubGrid">
-              {tracks.map(([Icon, name, copy, role]) => (
-                <article key={role}>
-                  <Icon />
-                  <h3>{name}</h3>
-                  <p>{copy}</p>
-                  <Link
-                    to={
-                      user
-                        ? role === "worker"
-                          ? "/onboarding/worker"
-                          : "/onboarding/employer?tier=" + role
-                        : "/register?track=" + role
-                    }
-                  >
-                    Get started <ArrowRight size={16} />
+    <>
+      <main className="showcase">
+        <nav className={home ? "" : "paperNav"}>
+          <Link className="brand" to="/">
+            <BrandLogo variant={home ? "dark" : "light"} />
+          </Link>
+          <Link to="/jobs">Browse jobs</Link>
+          <Link className="pubBtn" to="/login">
+            {user ? "Workspace" : "Sign in"} <ArrowUpRight size={16} />
+          </Link>
+        </nav>
+        {overview.isError || categories.isError ? (
+          <p role="alert">
+            Marketplace unavailable.{" "}
+            <button
+              onClick={() => {
+                overview.refetch();
+                categories.refetch();
+              }}
+            >
+              Retry
+            </button>
+          </p>
+        ) : null}
+        {home && (
+          <>
+            <header>
+              <div>
+                <small>
+                  <Radio size={17} /> LIVE ACROSS INDIA
+                </small>
+                <h1>
+                  Local work.
+                  <br />
+                  <em>Real people.</em>
+                </h1>
+                <p>
+                  Find a shift around the corner or hire a whole crew. Explore
+                  short-term work across five Indian cities.
+                </p>
+                <div className="pubActions">
+                  <Link className="pubBtn" to="/jobs">
+                    Browse jobs <ArrowRight size={18} />
                   </Link>
-                </article>
-              ))}
-            </div>
-          </section>
-          <section>
-            <small>
-              <ShieldCheck size={18} /> SANDBOX ONLY
-            </small>
-            <h2>How escrow works</h2>
-            <div className="pubGrid">
+                  <Link to="/login">
+                    {user ? "Open workspace" : "Sign in"}{" "}
+                    <ArrowUpRight size={17} />
+                  </Link>
+                </div>
+              </div>
+              <Network cities={cities} selected={city} choose={choose} />
+            </header>
+            <div className="pubStats">
               {[
-                "Agree on scope and sign",
-                "Simulate funding and start work",
-                "Confirm completion and release",
-              ].map((s, i) => (
-                <article key={s}>
-                  <small>0{i + 1}</small>
-                  <h3>{s}</h3>
-                </article>
+                ["Open jobs", stats?.open_jobs],
+                ["Launch cities", stats?.active_cities],
+                ["Categories", stats?.categories],
+                ["Completed engagements", stats?.completed_engagements],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <b>{value ?? "–"}</b>
+                  {label}
+                  {label === "Open jobs" && stats?.sample_jobs > 0 && (
+                    <small>Includes {stats.sample_jobs} samples</small>
+                  )}
+                </div>
               ))}
             </div>
-            <p>
-              Preview the fee and worker payout before checkout. Disputes pause
-              release for independent review. No real funds are collected, held
-              or transferred.
-            </p>
-          </section>
-          <section>
-            <small>COMING SOON</small>
-            <h2>Assisted onboarding</h2>
-            <p>
-              Planned Mee Seva and local kiosk support for people who want
-              in-person help setting up a profile.
-            </p>
-          </section>
-        </>
-      )}
-    </main>
+          </>
+        )}
+        <Explorer
+          {...{ cities, city, choose, home }}
+          categories={categories.data || []}
+        />
+        {home && (
+          <>
+            <section>
+              <small>EXPLORE BY SKILL</small>
+              <h2>{stats?.categories ?? "20+"} job categories</h2>
+              <div className="sectors">
+                {categories.data?.map((c) => (
+                  <Link key={c.id} to={"/jobs?category=" + c.id}>
+                    {c.name}
+                    <ArrowUpRight size={16} />
+                  </Link>
+                ))}
+              </div>
+            </section>
+            <section>
+              <small>GET STARTED</small>
+              <h2>Choose your path</h2>
+              <div className="pubGrid">
+                {tracks.map(([Icon, name, copy, role]) => (
+                  <article key={role}>
+                    <Icon />
+                    <h3>{name}</h3>
+                    <p>{copy}</p>
+                    <Link
+                      to={
+                        user
+                          ? role === "worker"
+                            ? "/onboarding/worker"
+                            : "/onboarding/employer?tier=" + role
+                          : "/register?track=" + role
+                      }
+                    >
+                      Get started <ArrowRight size={16} />
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </section>
+            <section>
+              <small>
+                <ShieldCheck size={18} /> SANDBOX ONLY
+              </small>
+              <h2>How escrow works</h2>
+              <div className="pubGrid">
+                {[
+                  "Agree on scope and sign",
+                  "Simulate funding and start work",
+                  "Confirm completion and release",
+                ].map((s, i) => (
+                  <article key={s}>
+                    <small>0{i + 1}</small>
+                    <h3>{s}</h3>
+                  </article>
+                ))}
+              </div>
+              <p>
+                Preview the fee and worker payout before checkout. Disputes
+                pause release for independent review. No real funds are
+                collected, held or transferred.
+              </p>
+            </section>
+            <Pillars />
+            <Pricing />
+            <section>
+              <small>COMING SOON </small>
+              <h2>Assisted onboarding</h2>
+              <p>
+                Planned Mee Seva and local kiosk support for people who want
+                in-person help setting up a profile.
+              </p>
+            </section>
+          </>
+        )}
+      </main>
+      <PublicFooter />
+    </>
   );
 }

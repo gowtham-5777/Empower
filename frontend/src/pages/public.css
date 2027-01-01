@@ -377,3 +377,30 @@
 .network canvas {
   touch-action: pan-y !important;
 }
+.showcase nav.paperNav {
+  background: white;
+  color: #161b33;
+  padding: 0 2%;
+  border-radius: 0 0 18px 18px;
+}
+.showcase .paperNav .pubBtn {
+  background: #4f46e5;
+}
+@media (max-width: 540px) {
+  .topbar .brandLogo b,
+  .showcase nav .brandLogo b {
+    display: none;
+  }
+}
+
+.network button small {
+  flex-direction: column;
+  gap: 2px;
+}
+.network button .pilot {
+  font-size: 10px;
+  padding: 1px 5px;
+}
+.pricing article div {
+  width: 100%;
+}

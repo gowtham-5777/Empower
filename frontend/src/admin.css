@@ -161,3 +161,42 @@
     padding: 14px;
   }
 }
+
+.ops .inspect {
+  display: inline-block;
+  padding: 6px 10px;
+  margin: 6px 0;
+  background: #eeecff;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 650;
+}
+.ops .activity summary {
+  font-size: 14px;
+  color: #4338b8;
+  cursor: pointer;
+}
+.ops .activity td:nth-child(3) {
+  min-width: 215px;
+}
+.ops .activity time {
+  white-space: nowrap;
+  color: #596780;
+}
+.ops .activity .badge,
+.ops article > .badge {
+  display: inline-block;
+  margin: 3px;
+}
+.ops .activity details[open] {
+  border-left: 3px solid #cac4ff;
+  padding-left: 12px;
+}
+.ops .op-filters input[type="search"] {
+  flex: 1;
+  min-width: min(100%, 255px);
+}
+.ops .op-grid progress {
+  display: block;
+  margin: 4px 0 12px;
+}

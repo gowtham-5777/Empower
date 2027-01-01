@@ -1,3 +1,4 @@
+import Receipt from "./Receipt";
 import { respond } from "../services/adminService";
 function ResponseForm({ id }) {
   const [message, set] = useState(""),
@@ -103,7 +104,9 @@ function Ledger({ item }) {
   );
 }
 
-function Feedback({ kind, submit, busy }) {
+import Execution from "./Execution";
+function Feedback({ kind, submit, busy, worker }) {
+  const [scores, score] = useState({});
   const [rating, rate] = useState(0);
   const dispute = kind === "dispute";
   return (
@@ -121,7 +124,7 @@ function Feedback({ kind, submit, busy }) {
                   .split(/\s+/)
                   .filter(Boolean),
               }
-            : { rating, comment: f.comment },
+            : { rating, comment: f.comment, behavioral_ratings: scores },
         );
       }}
     >
@@ -143,6 +146,7 @@ function Feedback({ kind, submit, busy }) {
         </>
       ) : (
         <>
+          <strong>Overall rating</strong>
           <div className="row stars">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -156,6 +160,27 @@ function Feedback({ kind, submit, busy }) {
               </button>
             ))}
           </div>
+          {(worker
+            ? ["payment_promptness", "workplace_safety", "requirement_accuracy"]
+            : ["punctuality", "work_quality", "conduct", "reliability"]
+          ).map((key) => (
+            <div key={key} className="row spread">
+              <span>{label(key)}</span>
+              <div className="row stars">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    type="button"
+                    key={n}
+                    aria-label={label(key) + " " + n}
+                    aria-pressed={scores[key] === n}
+                    onClick={() => score({ ...scores, [key]: n })}
+                  >
+                    {n <= scores[key] ? "★" : "☆"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
           <label>
             Public feedback
             <textarea name="comment" required maxLength={2000} />
@@ -225,11 +250,7 @@ export default function Engagements({ role }) {
             <h2>
               {money(
                 rows.reduce(
-                  (sum, e) =>
-                    sum +
-                    (e.escrow?.status === "RELEASED"
-                      ? Number(e.net_worker_amount)
-                      : 0),
+                  (sum, e) => sum + Number(e.released_worker_amount),
                   0,
                 ),
               )}
@@ -322,7 +343,7 @@ export default function Engagements({ role }) {
                         Fund Escrow (Razorpay Test Mode)
                       </button>
                     )}
-                  {s === "FUNDS_HELD" && step("start-work", "Start Work")}
+
                   {worker &&
                     s === "WORK_STARTED" &&
                     step("request-completion", "Mark Completed")}
@@ -348,8 +369,13 @@ export default function Engagements({ role }) {
                     <p>Release frozen pending dispute review.</p>
                   )}
                 </div>
-                {s === "DISPUTED" && e.dispute_id && (
+                <Execution e={e} worker={worker} action={action} />
+                {e.status === "DISPUTED" && e.dispute_id && (
                   <ResponseForm id={e.dispute_id} />
+                )}
+                {((e.worker_signed_at && e.employer_signed_at) ||
+                  ["ACTIVE", "COMPLETED"].includes(e.status)) && (
+                  <Receipt item={e} />
                 )}
                 {s && <Ledger item={e} />}
               </div>
@@ -440,6 +466,7 @@ export default function Engagements({ role }) {
             )}
             {["review", "dispute"].includes(kind) && (
               <Feedback
+                worker={worker}
                 kind={kind}
                 busy={busy}
                 submit={(data) =>

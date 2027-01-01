@@ -1,0 +1,170 @@
+﻿.trustFooter,
+.policy nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 26px max(5%, (100% - 1180px)/2);
+  background: #161b33;
+  color: white;
+  font-size: 14px;
+}
+.trustFooter a:first-child,
+.policy nav a:first-child {
+  margin-right: auto;
+}
+.trustFooter a:hover,
+.policy nav a:hover {
+  text-decoration: underline;
+}
+.policy {
+  background: #f6f8fc;
+  min-height: 85vh;
+  color: #161b33;
+}
+.policy nav {
+  background: white;
+  color: #4338ca;
+  gap: 10px;
+}
+.policy section,
+.recovery {
+  max-width: 760px;
+  margin: auto;
+  padding: 70px 5%;
+  line-height: 1.7;
+}
+.policy h1,
+.recovery h1 {
+  font-size: clamp(30px, 4vw, 48px);
+  letter-spacing: -0.04em;
+  font-weight: 850;
+  line-height: 1.15;
+  margin: 18px 0;
+}
+.policy h2,
+.policy h3,
+.agreement h2,
+.agreement h3 {
+  font-weight: 750;
+  font-size: 1.25rem;
+  margin: 24px 0 8px;
+}
+.policy p {
+  color: #475569;
+}
+.policy small {
+  color: #4338ca;
+  font-weight: bold;
+}
+.policy .pricing {
+  max-width: 1200px;
+}
+.policy article {
+  background: white;
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid #e2e8f0;
+}
+.pricing article strong {
+  display: block;
+  font-size: 1.75rem;
+  letter-spacing: -0.04em;
+  margin: 12px 0;
+}
+.pricing article div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  padding-top: 6px;
+  gap: 10px;
+}
+.pillars,
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 14px;
+  margin-top: 22px;
+}
+.totals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #161b33;
+  border-radius: 16px;
+  padding: 20px;
+  color: white;
+  margin: 0;
+}
+.totals dt {
+  font-size: 13px;
+  color: #cbd5e1;
+}
+.totals dd {
+  font-size: clamp(16px, 1.6vw, 24px);
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.recovery {
+  text-align: center;
+}
+.recovery p {
+  margin-bottom: 32px;
+}
+.agreement {
+  color: #0f172a;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.agreement p,
+.agreement footer {
+  margin: 14px 0;
+}
+.agreement table {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.agreement td,
+.agreement th {
+  padding: 6px;
+  text-align: right;
+  white-space: normal;
+}
+.agreement :is(td, th):first-child {
+  text-align: left;
+}
+.agreement footer {
+  font-weight: bold;
+  border-top: 2px solid;
+  padding-top: 12px;
+}
+.printCopy {
+  display: none;
+}
+@media (max-width: 850px) {
+  .totals {
+    grid-template-columns: 1fr 1fr;
+  }
+  .policy nav {
+    padding-inline: 4%;
+  }
+}
+@media print {
+  body:has(.printCopy) > :not(.printCopy),
+  body:has(.printCopy) dialog,
+  dialog::backdrop {
+    display: none !important;
+  }
+  body:has(.printCopy) {
+    background: white;
+    overflow: visible !important;
+    height: auto;
+  }
+  .printCopy {
+    display: block;
+    font-size: 11pt;
+  }
+  .agreement tr,
+  .agreement footer {
+    break-inside: avoid;
+  }
+}

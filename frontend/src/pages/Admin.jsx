@@ -1,8 +1,9 @@
+import { Analysis } from "./Verification";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { readAdmin, decide } from "../services/adminService";
-import { errorMessage } from "../services/api";
+import { api, errorMessage } from "../services/api";
 import { Modal, Results, Pagination } from "../components/common/UI";
 
 import {
@@ -90,10 +91,50 @@ function Facts({ data, currency = false, kpi = false }) {
     </dl>
   );
 }
+function Maintenance() {
+  const client = useQueryClient();
+  const urgent = useQuery({
+    queryKey: ["admin", "urgent"],
+    queryFn: () => readAdmin("disputes", { status: "OPEN", limit: 10 }),
+    refetchInterval: 15000,
+  });
+  const sweep = useMutation({
+    mutationFn: () => api.post("/admin/lifecycle-sweeps").then((r) => r.data),
+    onSuccess: () => client.invalidateQueries(),
+  });
+  return (
+    <>
+      {urgent.data?.items
+        .filter((x) => x.is_safety_incident)
+        .map((x) => (
+          <Link
+            key={x.id}
+            className="block rounded-lg bg-red-800 text-white p-3"
+            to="/admin/disputes"
+          >
+            Urgent Safety · {x.engagement.contract_terms_json.title}
+          </Link>
+        ))}
+      <article className="card stack">
+        <h3>Marketplace maintenance</h3>
+        <p>
+          Expire past jobs, reopen unsigned offers and release eligible sandbox
+          funds.
+        </p>
+        <button disabled={sweep.isPending} onClick={() => sweep.mutate()}>
+          Run Lifecycle Sweeps
+        </button>
+        {sweep.data && <Facts data={sweep.data} />}
+        {sweep.error && <p role="alert">{errorMessage(sweep.error)}</p>}
+      </article>
+    </>
+  );
+}
 function Dashboard({ data: d }) {
   return (
     <>
       <h2>Needs Attention</h2>
+      <Maintenance />
       <div className="op-grid">
         {Object.entries(d.trust).map(([k, v]) => (
           <Link
@@ -148,14 +189,15 @@ function Dashboard({ data: d }) {
   );
 }
 function Resolution({ d, ask }) {
-  const [mode, set] = useState("FULL_RELEASE"),
+  const unfunded = !d.escrow || d.escrow.status === "INITIATED";
+  const [mode, set] = useState(unfunded ? "FULL_REFUND" : "FULL_RELEASE"),
     [split, slide] = useState(50);
   const pct =
     mode === "FULL_RELEASE" ? 100 : mode === "FULL_REFUND" ? 0 : split;
   const paise = (n) => Math.round(Number(n) * 100);
   const share = (n) => Math.floor((paise(n) * pct + 50) / 100);
-  const gross = d.escrow.gross_amount,
-    fee = share(d.escrow.platform_fee_amount),
+  const gross = unfunded ? 0 : d.escrow.gross_amount,
+    fee = unfunded ? 0 : share(d.escrow.platform_fee_amount),
     award = share(gross);
   const amounts = {
     worker: (award - fee) / 100,
@@ -179,6 +221,7 @@ function Resolution({ d, ask }) {
         }
       </p>
       <select
+        disabled={unfunded}
         aria-label="Resolution"
         value={mode}
         onChange={(e) => set(e.target.value)}
@@ -222,12 +265,24 @@ function Court({ rows, ask }) {
   const [id, pick] = useState(null),
     d = rows.find((r) => r.id === id) || rows[0];
   if (!d) return null;
-  const s = d.escrow;
+  const s = d.escrow || {
+    mode: "SANDBOX",
+    status: "UNFUNDED",
+    ledger_entries: [],
+    gross_amount: 0,
+    net_worker_amount: 0,
+    platform_fee_amount: 0,
+  };
   return (
     <div className="court">
       <div>
         {rows.map((x) => (
           <button key={x.id} aria-pressed={x === d} onClick={() => pick(x.id)}>
+            {x.is_safety_incident && (
+              <strong className="rounded bg-red-800 p-1 text-white">
+                Urgent Safety
+              </strong>
+            )}{" "}
             #{x.id} · {label(x.status)}
             <br />
             {x.engagement.contract_terms_json.title}
@@ -376,6 +431,10 @@ function Directory({ kind, rows, ask, currentEmail }) {
                     <td>
                       {r.email}
                       <br />
+                      <Link className="inspect" to={"/admin/users/" + r.id}>
+                        Inspect 360&deg;
+                      </Link>
+                      <br />{" "}
                       {r.is_admin && (
                         <span className="badge">Administrator</span>
                       )}
@@ -438,19 +497,29 @@ function Directory({ kind, rows, ask, currentEmail }) {
                       <span className="badge">
                         {label(r.applicant_role || r.profile_type)}
                       </span>
+                      <Link
+                        className="inspect"
+                        to={"/admin/users/" + r.user_id}
+                      >
+                        Inspect 360&deg;
+                      </Link>
+                      <br />
                       <p>Submitted {date(r.created_at)}</p>
                     </td>
                     <td>
                       {label(r.doc_type)} · {r.doc_number_masked}
                       <br />
-                      <Reference url={r.file_url} />
-                      {!r.file_url.includes("://") && (
+                      {r.holder_name_submitted && (
                         <p>
-                          <a href={"/api/profiles/documents/" + r.id}>
-                            Download proof
-                          </a>
+                          {r.holder_name_submitted} {r.holder_dob}
                         </p>
                       )}
+                      {r.expiry_date && (
+                        <p>
+                          {r.license_class} · Expires {r.expiry_date}
+                        </p>
+                      )}
+                      <Analysis doc={r} admin />
                     </td>
                     <td>
                       <span className="badge">{label(r.status)}</span>

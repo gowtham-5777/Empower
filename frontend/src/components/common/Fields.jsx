@@ -49,13 +49,17 @@ export function Select({
     </label>
   );
 }
-export function Fields({ form, update, required = false }) {
+export function Fields({ form, update, locked = false, required = false }) {
   const { cities, localities, categories } = useReferences(form.city_id);
   const [search, setSearch] = useState("");
   const list = categories.data ?? [];
   const field = (key, title, options, disabled = false) => (
     <Select
-      {...{ title, options, required, disabled }}
+      {...{ title, options, required }}
+      disabled={
+        disabled ||
+        (locked && ["city_id", "locality_id", "pay_frequency"].includes(key))
+      }
       value={form[key]}
       change={(value) =>
         update({

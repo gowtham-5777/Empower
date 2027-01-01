@@ -1,4 +1,5 @@
-﻿import { useToast } from "../../context/ToastContext";
+import BrandLogo from "../../components/common/BrandLogo";
+import { useToast } from "../../context/ToastContext";
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -75,9 +76,6 @@ export default function AuthPage({ register = false }) {
   return (
     <div className="auth-page">
       <section className="auth-story">
-        <Link to="/" className="brand">
-          EMPOWER<span className="brand-dot">.</span>
-        </Link>
         <div className="story-content">
           <span className="story-tag">
             CONNECTING PEOPLE. CREATING OPPORTUNITIES.
@@ -102,6 +100,16 @@ export default function AuthPage({ register = false }) {
       </section>
       <main className="auth-main">
         <div className="auth-form">
+          <Link
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              marginBottom: 24,
+            }}
+            to="/"
+          >
+            <BrandLogo />
+          </Link>
           <span className="eyebrow">YOUR NEXT CHAPTER</span>
           <h1>{register ? "Create your account" : "Welcome back"}</h1>
           <p className="lead">

@@ -41,6 +41,14 @@ export default function JobForm() {
   );
 }
 function Editor({ job }) {
+  const applications = useQuery({
+    queryKey: ["market", "locks", job?.id],
+    queryFn: () => jobs("/" + job.id + "/applications"),
+    enabled: !!job,
+  });
+  const locked = applications.data?.some((a) =>
+    ["APPLIED", "SHORTLISTED", "ACCEPTED"].includes(a.status),
+  );
   const organization =
     useAuth().user.employer_profile.employer_type === "ORGANIZATION";
   const navigate = useNavigate();
@@ -58,6 +66,12 @@ function Editor({ job }) {
       <input
         required
         type={type}
+        disabled={
+          !!locked &&
+          ["compensation_min", "compensation_max", "duration_text"].includes(
+            key,
+          )
+        }
         {...props}
         value={form[key]}
         onChange={(e) => update({ [key]: e.target.value })}
@@ -87,6 +101,12 @@ function Editor({ job }) {
       <h1>{job ? "Edit job" : "Post a job"}</h1>
       <section className="card stack">
         <h2>Role and location</h2>
+        {locked && (
+          <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
+            Workers have applied. Pay, location and duration are locked. You can
+            still clarify the responsibilities.
+          </p>
+        )}
         {field("title", "Job title", "text", { maxLength: 160 })}
         <label>
           Responsibilities
@@ -98,7 +118,7 @@ function Editor({ job }) {
           />
         </label>
         <div className="form-grid">
-          <Fields required {...{ form, update }} />
+          <Fields locked={locked} required {...{ form, update }} />
         </div>
         <label>
           Required skills, separated by commas

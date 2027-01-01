@@ -89,7 +89,7 @@ export default function Network({ cities, selected, choose }) {
         fallback
       )}
       <span className="city-hint">
-        Hover or click any city to inspect live jobs
+        Hover or click any city to explore listings
       </span>
       {nodes
         .filter((n) => n.id === selected && n.top_categories.length)
@@ -99,7 +99,7 @@ export default function Network({ cities, selected, choose }) {
             {n.top_categories[0].name}
           </aside>
         ))}
-      {nodes.map(({ xy: [x, y], name, id, open_jobs }) => (
+      {nodes.map(({ xy: [x, y], name, id, sample_jobs, open_jobs }) => (
         <button
           key={id}
           style={{ left: x + "%", top: y + "%" }}
@@ -109,7 +109,12 @@ export default function Network({ cities, selected, choose }) {
           onClick={() => choose(id)}
         >
           {name}
-          <small>{pluralize(open_jobs, "open job")}</small>
+          <small>
+            {pluralize(open_jobs, "open job")}
+            {sample_jobs > 0 && (
+              <b className="pilot">Pilot sample · {sample_jobs}</b>
+            )}
+          </small>
         </button>
       ))}
     </div>

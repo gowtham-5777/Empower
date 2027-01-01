@@ -1,4 +1,8 @@
+import { TrustPage } from "./pages/TrustPages";
+import { Recovery } from "./pages/Recovery";
+import Security from "./pages/Security";
 import Public from "./pages/Public";
+import Verification from "./pages/Verification";
 import AdminLayout from "./layouts/AdminLayout";
 import Engagements from "./pages/Engagements";
 import Messages from "./pages/Messages";
@@ -20,7 +24,22 @@ function RoutedApp() {
   const location = useLocation();
   return (
     <Routes>
+      {["terms", "privacy", "sandbox-policy", "pricing"].map((page) => (
+        <Route
+          key={page}
+          path={"/" + page}
+          element={<TrustPage page={page} />}
+        />
+      ))}
       <Route path="/" element={<Public home />} />
+      <Route
+        path="/settings/security"
+        element={
+          <Protected>
+            <Security />
+          </Protected>
+        }
+      />
       <Route path="/jobs" element={<Public key="browse" />} />
       <Route
         path="/admin/*"
@@ -53,6 +72,7 @@ function RoutedApp() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<Dashboard />} />
+        <Route path="verification" element={<Verification role="worker" />} />
         <Route path="jobs" element={<Jobs />} />
         <Route path="engagements" element={<Engagements role="worker" />} />
         <Route path="messages" element={<Messages role="worker" />} />
@@ -72,13 +92,14 @@ function RoutedApp() {
           element={<EmployerJobs key="dashboard" dashboard />}
         />
         <Route path="jobs" element={<EmployerJobs key="jobs" />} />
+        <Route path="verification" element={<Verification role="employer" />} />
         <Route path="engagements" element={<Engagements role="employer" />} />
         <Route path="messages" element={<Messages role="employer" />} />
         <Route path="jobs/new" element={<JobForm />} />
         <Route path="jobs/:id/edit" element={<JobForm />} />
         <Route path="jobs/:id/applicants" element={<Applicants />} />
       </Route>
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      <Route path="*" element={<Recovery />} />
     </Routes>
   );
 }

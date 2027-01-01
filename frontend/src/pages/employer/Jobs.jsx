@@ -1,3 +1,4 @@
+import SummaryStrip from "../../components/SummaryStrip";
 import { pluralize } from "../../utils/format";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -41,14 +42,12 @@ export default function Jobs({ dashboard = false }) {
       </div>
       {dashboard && query.data && (
         <>
-          <div className="metrics">
-            {Object.entries(metrics).map(([k, v]) => (
-              <section key={k} className="card">
-                <small>{k}</small>
-                <strong>{v}</strong>
-              </section>
-            ))}
-          </div>
+          <Link to="/employer/verification">Verification Center →</Link>
+          <SummaryStrip role="employer" active={metrics["Active jobs"]} />
+          <small>
+            {metrics["Total applicants"]} applicants ·{" "}
+            {metrics["Vacancies filled"]} vacancies filled
+          </small>
           <div className="row spread">
             <h2>Recent postings</h2>
             <Link to="/employer/jobs">Manage all →</Link>
@@ -89,7 +88,25 @@ export default function Jobs({ dashboard = false }) {
                 {j.is_bulk_campaign && " · Bulk campaign"}
               </p>
               <div className="row">
-                <progress value={j.vacancies_filled} max={j.vacancies} />
+                <div
+                  role="progressbar"
+                  aria-label="Vacancies filled"
+                  aria-valuenow={j.vacancies_filled}
+                  aria-valuemin={0}
+                  aria-valuemax={j.vacancies}
+                  className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                >
+                  <div
+                    className={
+                      j.vacancies_filled === j.vacancies
+                        ? "h-full bg-emerald-500"
+                        : "h-full bg-amber-500"
+                    }
+                    style={{
+                      width: (100 * j.vacancies_filled) / j.vacancies + "%",
+                    }}
+                  />
+                </div>
                 {j.vacancies_filled} / {j.vacancies} filled
               </div>
               <div className="row">

@@ -1,5 +1,6 @@
 import { formatDate } from "../../utils/format";
 import MessageButton from "../../components/MessageButton";
+import { Conflict } from "../Trust";
 import { useQuery } from "@tanstack/react-query";
 import { mine, withdraw } from "../../services/applicationService";
 import { useAction } from "../../services/useAction";
@@ -26,6 +27,7 @@ export default function Applications({ recent = false }) {
               </p>
             </div>
             <Badge>{label(a.status)}</Badge>
+            <Conflict a={a} />
             <MessageButton role="worker" item={a} />
             {!recent && ["APPLIED", "SHORTLISTED"].includes(a.status) && (
               <button

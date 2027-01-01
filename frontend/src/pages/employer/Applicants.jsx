@@ -5,7 +5,8 @@ import MessageButton from "../../components/MessageButton";
 import { useQuery } from "@tanstack/react-query";
 import { jobs } from "../../services/jobService";
 import { bulk, decide } from "../../services/applicationService";
-import { errorMessage } from "../../services/api";
+import { Trust, Conflict } from "../Trust";
+import { api, errorMessage } from "../../services/api";
 import { useAction } from "../../services/useAction";
 import { Badge, Results } from "../../components/common/UI";
 import { Select, label } from "../../components/common/Fields";
@@ -182,6 +183,8 @@ export default function Applicants() {
                           {w.skills.join(", ")}
                         </small>
                         {w.phone}
+                        <Trust p={w} />
+                        <Conflict a={a} />
                       </div>
                     </td>
                     <td>
@@ -194,6 +197,42 @@ export default function Applicants() {
                           <Badge>{label(a.status)}</Badge>
                           <MessageButton role="employer" item={a} />
                           {active && buttons(a)}
+                          {a.status === "SHORTLISTED" && (
+                            <button
+                              disabled={action.isPending}
+                              onClick={() =>
+                                action.mutate(() =>
+                                  api.post(
+                                    "/applications/" + a.id + "/standby",
+                                  ),
+                                )
+                              }
+                            >
+                              {a.is_standby
+                                ? "Remove from Standby"
+                                : "Mark as Standby"}
+                            </button>
+                          )}
+                          {a.is_standby &&
+                            remaining > 0 &&
+                            job.data?.status === "OPEN" && (
+                              <button
+                                disabled={action.isPending}
+                                onClick={() =>
+                                  action.mutate(() =>
+                                    api.post(
+                                      "/jobs/" +
+                                        id +
+                                        "/applications/" +
+                                        a.id +
+                                        "/promote-standby",
+                                    ),
+                                  )
+                                }
+                              >
+                                Promote Standby
+                              </button>
+                            )}
                         </div>
                       </td>
                     )}

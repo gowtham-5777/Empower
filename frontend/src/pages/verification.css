@@ -1,0 +1,89 @@
+.proof-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 1rem;
+}
+.proof-center label {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+.proof-drop {
+  border: 2px dashed #cbd5e1;
+  border-radius: 1rem;
+  padding: 1rem;
+  background: #f8fafc;
+  cursor: pointer;
+}
+.proof-drop:hover,
+.proof-drop:focus-within {
+  border-color: #6366f1;
+}
+.proof-drop img {
+  max-height: 150px;
+  margin: auto;
+}
+.proof-center input,
+.proof-center select {
+  width: 100%;
+  min-width: 0;
+}
+.proof-track {
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.proof-track > div {
+  background: #059669;
+  height: 100%;
+}
+.proof-report {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-top: 0.65rem;
+}
+.proof-report summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: #4338ca;
+}
+.proof-report details .row {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+.proof-alert {
+  padding: 1rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 1rem;
+  color: #92400e;
+}
+.proof-alert a,
+.proof-center a,
+.proof-report button {
+  color: #4338ca;
+  font-weight: 700;
+}
+.proof-report .ok,
+.proof-grid .ok {
+  color: #047857;
+}
+.proof-report .warn {
+  color: #92400e;
+}
+.proof-report .fail {
+  color: #b91c1c;
+}
+.proof-image {
+  max-height: 65vh;
+  width: 100%;
+  object-fit: contain;
+}
+.proof-frame {
+  width: 100%;
+  height: 62vh;
+}

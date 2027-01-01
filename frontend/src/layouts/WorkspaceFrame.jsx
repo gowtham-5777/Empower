@@ -1,3 +1,4 @@
+import BrandLogo from "../components/common/BrandLogo";
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import {
@@ -17,6 +18,7 @@ import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import { Modal } from "../components/common/UI";
 const common = {
   dashboard: ["Overview", LayoutDashboard],
+  verification: ["Verification Center", UserRound],
   engagements: ["Agreements", FileSignature],
   messages: ["Messages", MessagesSquare],
 };
@@ -61,6 +63,15 @@ export function WorkspaceFrame({ mode, children, sections }) {
             {name}
           </NavLink>
         ))}
+        <NavLink
+          className="side-link"
+          to="/settings/security"
+          state={{ mode }}
+          onClick={() => set(false)}
+        >
+          <UserRound size={18} />
+          Account security
+        </NavLink>
       </nav>
       <div className="sidebar-foot">
         <UserRound size={19} />
@@ -79,7 +90,7 @@ export function WorkspaceFrame({ mode, children, sections }) {
           <Menu />
         </button>
         <Link className="brand" to="/">
-          EMPOWER<span className="brand-dot">.</span>
+          <BrandLogo size="sm" />
         </Link>
         <div className="top-actions">
           <WorkspaceSwitcher mode={mode} />

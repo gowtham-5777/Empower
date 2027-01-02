@@ -3,7 +3,7 @@
 "rewrites": [
     {
     "source": "/api/:path*",
-    "destination": "https://YOUR-REAL-RENDER-URL.onrender.com/api/:path*"
+    "destination": "https://empower-api-ra24.onrender.com/api/:path*"
     },
     {
     "source": "/((?!assets/|.*\\.[^/]+$).*)",
